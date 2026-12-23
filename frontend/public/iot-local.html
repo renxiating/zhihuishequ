@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<title>智慧社区 · 离线设备模拟器</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#162d47;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main,header>div{width:min(1090px,92%);margin:auto}header{background:white;border-bottom:1px solid #dde5ef}
+header>div,.row,.brand,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header>div{height:68px}.brand{font-weight:700;font-size:17px}.brand svg{background:#12665b;color:white;border-radius:11px;padding:7px;width:36px;height:36px}
+#connection,.tag{background:#fff3dc;color:#985200;padding:5px 12px;border-radius:18px;font-size:13px}
+#connection:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+#connection.on,.tag{background:#e3f6ee;color:#08755b}h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:.4px;margin:28px 0 3px}h2{font-size:18px}
+p,small{color:#62748b}small{font-size:13px}.layout{display:grid;grid-template-columns:1.65fr 1fr;gap:20px;margin:23px 0}
+section,aside{border:1px solid #dfe6ef;border-radius:18px;background:white;padding:24px;box-shadow:0 5px 14px #16325304;min-width:0}
+button,input{font:inherit;border-radius:9px;padding:10px 14px;border:1px solid #ced9e5;color:inherit;background:white;min-width:0}
+button{font-weight:600;cursor:pointer;transition:.15s}button:hover{border-color:#118271;color:#08715f}button:disabled{opacity:.55;cursor:not-allowed}
+.primary{background:#116c5d;border-color:#116c5d;color:white}.primary:hover{background:#0b584d;color:white}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#eff3f7;padding:5px;border-radius:12px;margin:18px 0}
+#tabs button{background:none;border:none;font-weight:500;padding:9px 0;color:#51667c}
+#tabs [aria-pressed=true]{background:white;box-shadow:0 2px 5px #152b4920;color:#096853;font-weight:700}
+input{width:100%;margin-top:7px;outline-color:#0b826b}label{display:block;font-weight:500}label span{display:flex;align-items:center;position:relative}
+label small{position:absolute;right:13px;top:18px}input[type=number]{padding-right:56px}
+#fields{display:grid;grid-template-columns:repeat(2,1fr);gap:15px;margin:15px 0}
+code{color:#446078;overflow-wrap:anywhere}.actions{margin-top:19px;justify-content:flex-end}.actions button{flex:1}
+aside{background:#123147;color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column}
+aside p,aside small{color:#c3d5e3}aside p{margin:8px 0 22px}aside strong{font-size:54px;font-weight:600;line-height:1.2;margin-right:10px}
+aside button{width:100%;margin-top:18px;color:#103f3b;background:#90ebcf;border:0}aside button:hover{background:#b5f9e3}
+.wave{width:100%;height:88px;margin:14px 0;flex:1;min-height:68px}
+#feedback{margin-top:10px;color:#08755b}#feedback:empty{display:none}#feedback.bad,.bad{color:#b53e2e}
+.log{margin-bottom:48px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-size:13px;margin-top:15px}
+td,th{padding:13px 10px;border-bottom:1px solid #ebeff4}th{color:#60748a;font-weight:500;background:#f6f8fb}
+#empty{text-align:center;padding:28px 0 12px}
+@media(max-width:740px){.layout{grid-template-columns:1fr}section,aside{padding:16px}#tabs button{font-size:13px}.row{flex-wrap:wrap}h1{font-size:24px}.brand{font-size:15px}.log .row{display:block}.wave{max-height:64px}}
+.trend{margin-bottom:20px}.trend .row{flex-wrap:wrap}select{padding:7px 12px;border:1px solid #cdd9e4;background:white;border-radius:8px;color:inherit;font:inherit;max-width:100%}
+#chart{display:block;width:100%;height:200px;margin-top:12px}#reading{font-size:22px;font-weight:650;color:#08695a;margin-right:10px}
+#latest{margin-top:10px;overflow-wrap:anywhere}.alert{color:#ae3a22;background:#fff1eb;border-radius:8px;padding:5px 10px}
+#alarm{margin:10px 0;display:inline-block}#alarm:empty{display:none}#storage{margin:12px 0 0}
+.good{color:#08755b}#events td:nth-child(2){max-width:175px;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<header><div><div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M1 12h5l3-9 5 18 4-12 2 3h3"/></svg>智慧社区 · MQTT</div><span id="connection" class="on" role="status">纯前端 · 离线</span></div></header>
+<main>
+<h1>设备模拟器</h1>
+<p>数据在浏览器中生成和保存，不连接 MQTT 或其他服务器。</p>
+<div class="layout">
+<section>
+<div class="row"><h2>单次上报</h2><small>本地模拟</small></div>
+<div id="tabs"></div>
+<form id="form">
+<label>设备编号<input id="device" maxlength="48" pattern="[a-zA-Z0-9_\-]{1,48}" title="使用英文、数字、下划线或短横线" required></label>
+<div id="fields"></div>
+<small>模拟主题　<code id="topic"></code></small>
+<div class="actions"><button type="button" id="random">随机模拟一条</button><button class="primary" id="manual">记录输入值</button></div>
+<div id="feedback" role="status"></div>
+</form>
+</section>
+<aside>
+<div class="row"><h2>定时模拟</h2><span id="running" class="tag">已暂停</span></div>
+<p>启动后立即为两类默认设备各生成一条读数。保持页面打开，关闭后模拟停止。</p>
+<div>每 <strong>5</strong>分钟一次</div>
+<svg class="wave" viewBox="0 0 340 84" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 0H20V20" stroke="#77d1c4" stroke-opacity=".23"/></pattern></defs>
+<rect width="340" height="84" fill="url(#grid)"/><path d="M0 47H35L46 34L58 55L82 55L95 11L115 75L132 44H164L178 30L198 60L210 44H245L256 19L270 67L287 43H340" stroke="#86eacd" stroke-linejoin="round" stroke-width="2.4"/>
+</svg>
+<small id="next"></small>
+<button id="toggle" disabled>启动定时模拟</button>
+</aside>
+</div>
+<section class="trend">
+<div class="row"><h2 id="trendTitle">读数趋势</h2><select id="metric" aria-label="监测指标"></select></div>
+<div id="latest"><span id="reading"></span><small id="detail"></small></div>
+<div id="alarm" class="alert" role="status"></div>
+<canvas id="chart" aria-label="最近 48 条读数曲线"></canvas>
+</section>
+<section class="log">
+<div class="row"><h2>模拟记录</h2><select id="scope" aria-label="筛选记录"><option value="all">全部设备</option><option value="selected">当前设备</option><option value="alarms">仅看报警</option></select></div>
+<div class="scroll"><table><thead><tr><th>记录时间</th><th>设备编号</th><th>方式</th><th>模拟读数</th><th>判定</th></tr></thead><tbody id="events"></tbody></table></div>
+<p id="empty">暂无符合条件的记录</p>
+<small id="storage"></small>
+</section>
+</main>
+<script>
+'use strict'
+const categories = [
+  {
+    "kind": "environment",
+    "label": "环境监测",
+    "device": "ENV-01",
+    "metrics": [
+      {
+        "key": "temperature",
+        "label": "温度",
+        "unit": "°C",
+        "min": -60,
+        "max": 100,
+        "integer": false,
+        "example": 24.5
+      },
+      {
+        "key": "humidity",
+        "label": "相对湿度",
+        "unit": "%",
+        "min": 0,
+        "max": 100,
+        "integer": false,
+        "example": 58
+      }
+    ]
+  },
+  {
+    "kind": "meter",
+    "label": "水电用量",
+    "device": "METER-01",
+    "metrics": [
+      {
+        "key": "water",
+        "label": "用水量",
+        "unit": "m³",
+        "min": 0,
+        "max": 100000,
+        "integer": false,
+        "example": 0.35
+      },
+      {
+        "key": "electricity",
+        "label": "用电量",
+        "unit": "kWh",
+        "min": 0,
+        "max": 100000,
+        "integer": false,
+        "example": 1.8
+      }
+    ]
+  }
+]
+const $=id=>document.getElementById(id)
+const storeKey='community.iot.offline.v1'
+let category, records=[], next=0, timer, persistent=true
+try {
+ const saved=JSON.parse(localStorage.getItem(storeKey)||'[]')
+ if(Array.isArray(saved))records=saved.filter(r=>r?.values&&categories.some(c=>c.kind===r.kind)).slice(0,1200)
+} catch {persistent=false}
+function topic(){
+ $('topic').textContent='community/sim/'+$('device').value+'/data'
+ render()
+}
+function choose(c){
+ category=c
+ for(const el of $('tabs').children)el.setAttribute('aria-pressed',el.value===c.kind)
+ $('device').value=c.device
+ $('fields').replaceChildren()
+ for(const m of c.metrics){
+  const label=document.createElement('label'),wrap=document.createElement('span'),input=document.createElement('input'),unit=document.createElement('small')
+  label.textContent=m.label
+  Object.assign(input,{type:'number',min:m.min,max:m.max,step:m.integer?1:'any',required:true,id:m.key,value:m.example})
+  unit.textContent=m.unit;wrap.append(input,unit);label.append(wrap);$('fields').append(label)
+ }
+ $('feedback').textContent=''
+ $('metric').replaceChildren(...c.metrics.map(m=>new Option(m.label+' ('+m.unit+')',m.key)))
+ topic()
+}
+function alarmFor(v){
+ if(v.temperature>=35||v.temperature<=0)return '温度异常'
+ if(v.humidity>=85||v.humidity<=20)return '湿度异常'
+ if(v.water>=3)return '用水量偏高'
+ if(v.electricity>=10)return '用电量偏高'
+ return ''
+}
+function randomValues(kind){
+ const n=max=>Math.floor(Math.random()*max)
+ switch(kind){
+  case 'environment':return {temperature:(180+n(190))/10,humidity:35+n(53)}
+  case 'meter':return {water:n(180)/100,electricity:n(1100)/100}
+ }
+}
+function record(c,device,values,mode){
+ records.unshift({kind:c.kind,device,values,mode,time:Date.now(),alarm:alarmFor(values)})
+}
+function save(){
+ records=records.slice(0,1200)
+ try{localStorage.setItem(storeKey,JSON.stringify(records));persistent=true}
+ catch{persistent=false}
+ render()
+}
+function simulate(manual){
+ if(!$('device').reportValidity())return
+ const values=manual?Object.fromEntries(category.metrics.map(m=>[m.key,$(m.key).valueAsNumber])):randomValues(category.kind)
+ record(category,$('device').value,values,manual?'手动':'随机')
+ save()
+ $('feedback').textContent='已记录在当前浏览器'+(records[0].alarm?' · '+records[0].alarm:'')
+}
+function batch(){
+ for(const c of categories)record(c,c.device,randomValues(c.kind),'定时')
+ save()
+ next=Date.now()+300000
+ $('next').textContent='下次模拟　'+time(next)
+ timer=setTimeout(batch,300000)
+}
+function toggle(){
+ if(next){clearTimeout(timer);next=0;$('next').textContent='两类设备各生成一条'}
+ else batch()
+ $('running').textContent=next?'运行中':'已暂停'
+ $('toggle').textContent=next?'暂停定时模拟':'启动定时模拟'
+}
+function time(t){return new Date(t).toLocaleTimeString('zh-CN',{hour12:false})}
+function stamp(t){return new Date(t).toLocaleDateString('zh-CN')+' '+time(t)}
+function selected(r){return r.kind===category.kind&&r.device===$('device').value}
+function render(){
+ const scope=$('scope').value
+ const rows=records.filter(r=>scope==='alarms'?r.alarm:scope==='selected'?selected(r):true).slice(0,30)
+ $('events').replaceChildren()
+ $('empty').hidden=rows.length>0
+ for(const r of rows){
+  const row=$('events').insertRow(), c=categories.find(c=>c.kind===r.kind)
+  const readings=c.metrics.map(m=>m.label+' '+r.values[m.key]+m.unit).join(' · ')
+  for(const v of [stamp(r.time),r.device,r.mode,readings,r.alarm||'正常'])row.insertCell().textContent=v
+  row.lastChild.className=r.alarm?'bad':'good'
+ }
+ $('storage').textContent=(persistent?'浏览器本地保留最近 1,200 条':'浏览器存储不可用，数据仅保留到页面关闭')+' · 当前列表最多显示 30 条'
+ draw()
+}
+function draw(){
+ const m=category.metrics.find(m=>m.key===$('metric').value)
+ const rows=records.filter(selected).slice(0,48).reverse()
+ const last=rows.at(-1)
+ $('trendTitle').textContent=category.label+'趋势'
+ $('reading').textContent=last?last.values[m.key]+' '+m.unit:'暂无读数'
+ $('detail').textContent=$('device').value+(last?' · '+stamp(last.time)+' · 最近 '+rows.length+' 条':'')
+ $('alarm').textContent=last?.alarm||''
+ const el=$('chart'), w=el.clientWidth,h=el.clientHeight, ratio=window.devicePixelRatio||1
+ el.width=w*ratio;el.height=h*ratio
+ const ctx=el.getContext('2d')
+ ctx.scale(ratio,ratio)
+ ctx.font='12px "Microsoft YaHei",sans-serif';ctx.fillStyle='#62748b';ctx.textAlign='center'
+ if(!last){ctx.fillText('记录一条数据，或启动定时模拟',w/2,h/2);return}
+ const values=rows.map(r=>r.values[m.key])
+ const min=Math.min(...values), max=Math.max(...values)
+ const pad=Math.max((max-min)*.15,m.integer?1:.1)
+ const lo=Math.max(m.min,min-pad),hi=Math.min(m.max,max+pad)
+ const left=62,right=w-13,top=15,bottom=h-30
+ const x=i=>values.length===1?(left+right)/2:left+i*(right-left)/(values.length-1)
+ const y=v=>top+(hi-v)/(hi-lo)*(bottom-top)
+ for(let i=0;i<=4;i++){
+  const v=lo+(hi-lo)*i/4
+  ctx.textAlign='right';ctx.fillStyle='#62748b';ctx.fillText(Number(v.toFixed(2)),left-8,y(v)+4)
+  ctx.fillStyle='#e1eaf0';ctx.fillRect(left,y(v),right-left,1)
+ }
+ ctx.beginPath()
+ values.forEach((v,i)=>ctx.lineTo(x(i),y(v)))
+ ctx.lineWidth=2;ctx.strokeStyle='#08755b';ctx.stroke()
+ values.forEach((v,i)=>{
+  ctx.fillStyle=rows[i].alarm?'#cb502c':'#08755b'
+  ctx.beginPath();ctx.arc(x(i),y(v),3.5,0,2*Math.PI);ctx.fill()
+ })
+ ctx.fillStyle='#62748b'
+ if(rows.length>1){ctx.textAlign='left';ctx.fillText(time(rows[0].time),left,h-7)}
+ ctx.textAlign=rows.length>1?'right':'center';ctx.fillText(time(last.time),x(rows.length-1),h-7)
+}
+for(const c of categories){
+ const btn=document.createElement('button')
+ btn.value=c.kind;btn.textContent=c.label;btn.onclick=()=>choose(c);$('tabs').append(btn)
+}
+$('device').oninput=topic
+$('toggle').disabled=false
+$('toggle').onclick=toggle
+$('next').textContent='两类设备各生成一条'
+$('form').onsubmit=e=>{e.preventDefault();simulate(true)}
+$('random').onclick=()=>simulate(false)
+$('scope').onchange=render
+$('metric').onchange=draw
+choose(categories[0])
+new ResizeObserver(draw).observe($('chart'))
+</script>
+</body>
+</html>

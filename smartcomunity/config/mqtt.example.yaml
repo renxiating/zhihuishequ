@@ -1,0 +1,8 @@
+# 复制为 mqtt.local.yaml。使用 MQTT 端口，不是 EMQX 控制台端口。
+broker: "ssl://127.0.0.1:8883"
+# 本机演示使用独立 CA。由系统信任的证书可将 ca_file 设为空字符串。
+ca_file: "config/mqtt-ca.pem"
+username: ""
+password: ""
+prefix: "community/sim"
+client_id: "smartcommunity"

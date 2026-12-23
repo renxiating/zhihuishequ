@@ -1,0 +1,29 @@
+server:
+  host: "0.0.0.0"
+  port: "8082"
+
+# 连接串和密钥通过运行环境注入。JWT 密钥仅读取 COMMUNITY_JWT_SECRET。
+db:
+  dsn: ""
+redis:
+  addr: "127.0.0.1:6379"
+  password: ""
+
+minio:
+  endpoint: "127.0.0.1:9000"
+  bucket: "smart-community"
+  access_key: ""
+  secret_key: ""
+  use_ssl: false
+  skip_bucket_check: true
+
+ai:
+  api_key: ""
+  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+  model: "qwen-plus"
+  garbage_model: "qwen-vl-plus"
+
+facebody:
+  access_key_id: ""
+  access_key_secret: ""
+  endpoint: ""

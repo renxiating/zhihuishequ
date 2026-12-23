@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MQTT 设备模拟器 · 智慧社区</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#162d47;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main,header>div{width:min(1090px,92%);margin:auto}header{background:white;border-bottom:1px solid #dde5ef}
+header>div,.row,.brand,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header>div{height:68px}.brand{font-weight:700;font-size:17px}.brand svg{background:#12665b;color:white;border-radius:11px;padding:7px;width:36px;height:36px}
+#connection,.tag{background:#fff3dc;color:#985200;padding:5px 12px;border-radius:18px;font-size:13px}
+#connection:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+#connection.on,.tag{background:#e3f6ee;color:#08755b}h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:.4px;margin:28px 0 3px}h2{font-size:18px}
+p,small{color:#62748b}small{font-size:13px}.layout{display:grid;grid-template-columns:1.65fr 1fr;gap:20px;margin:23px 0}
+section,aside{border:1px solid #dfe6ef;border-radius:18px;background:white;padding:24px;box-shadow:0 5px 14px #16325304;min-width:0}
+button,input{font:inherit;border-radius:9px;padding:10px 14px;border:1px solid #ced9e5;color:inherit;background:white;min-width:0}
+button{font-weight:600;cursor:pointer;transition:.15s}button:hover{border-color:#118271;color:#08715f}button:disabled{opacity:.55;cursor:not-allowed}
+.primary{background:#116c5d;border-color:#116c5d;color:white}.primary:hover{background:#0b584d;color:white}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;background:#eff3f7;padding:5px;border-radius:12px;margin:18px 0}
+#tabs button{background:none;border:none;font-weight:500;padding:9px 0;color:#51667c}
+#tabs [aria-pressed=true]{background:white;box-shadow:0 2px 5px #152b4920;color:#096853;font-weight:700}
+input{width:100%;margin-top:7px;outline-color:#0b826b}label{display:block;font-weight:500}label span{display:flex;align-items:center;position:relative}
+label small{position:absolute;right:13px;top:18px}input[type=number]{padding-right:56px}
+#fields{display:grid;grid-template-columns:repeat(2,1fr);gap:15px;margin:15px 0}
+code{color:#446078;overflow-wrap:anywhere}.actions{margin-top:19px;justify-content:flex-end}.actions button{flex:1}
+aside{background:#123147;color:#fff;position:relative;overflow:hidden;display:flex;flex-direction:column}
+aside p,aside small{color:#c3d5e3}aside p{margin:8px 0 22px}aside strong{font-size:54px;font-weight:600;line-height:1.2;margin-right:10px}
+aside button{width:100%;margin-top:18px;color:#103f3b;background:#90ebcf;border:0}aside button:hover{background:#b5f9e3}
+.wave{width:100%;height:88px;margin:14px 0;flex:1;min-height:68px}
+#feedback{margin-top:10px;color:#08755b}#feedback:empty{display:none}#feedback.bad,.bad{color:#b53e2e}
+.log{margin-bottom:48px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-size:13px;margin-top:15px}
+td,th{padding:13px 10px;border-bottom:1px solid #ebeff4}th{color:#60748a;font-weight:500;background:#f6f8fb}
+#empty{text-align:center;padding:28px 0 12px}
+@media(max-width:740px){.layout{grid-template-columns:1fr}section,aside{padding:16px}#tabs button{font-size:13px}.row{flex-wrap:wrap}h1{font-size:24px}.brand{font-size:15px}.log .row{display:block}.wave{max-height:64px}}
+.links,.scenario{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.links a{color:#116c5d;font-weight:600;text-decoration:none}.scenario{margin-top:16px}.scenario button{font-size:13px;padding:6px 12px}.scenario #fault{color:#b64924;background:#fff4ee;border-color:#ffcfb6}
+@media(max-width:680px){header>div{height:auto;flex-wrap:wrap;padding:12px 0}.links{order:3;width:100%}}
+</style>
+</head>
+<body>
+<header><div><div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M1 12h5l3-9 5 18 4-12 2 3h3"/></svg>智慧社区 · MQTT</div><nav class="links"><a id="admin" target="_blank" rel="noopener">物联网管理中心 ↗</a><a id="screen" target="_blank" rel="noopener">三维大屏 ↗</a></nav><span id="connection" role="status">正在连接</span></div></header>
+<main>
+<h1>设备模拟器</h1>
+<p>向 MQTT 代理发布测试数据，在管理后台的「物联网监测」查看接收结果。</p>
+<div class="layout">
+<section>
+<div class="row"><h2>单次上报</h2><small>QoS 1</small></div>
+<div id="tabs"></div>
+<form id="form">
+<label>设备编号<input id="device" list="known" maxlength="48" pattern="[a-zA-Z0-9_\-]{1,48}" title="使用英文、数字、下划线或短横线" required></label>
+<datalist id="known"></datalist><div id="fields"></div>
+<small>发布主题　<code id="topic"></code></small>
+<div class="scenario"><small>场景测试</small><button type="button" id="fault"></button><button type="button" id="restore">恢复正常</button></div>
+<div class="actions"><button type="button" id="random">随机发送一条</button><button class="primary" id="manual">发送输入值</button></div>
+<div id="feedback" role="status"></div>
+</form>
+</section>
+<aside>
+<div class="row"><h2>定时模拟</h2><span id="running" class="tag">已暂停</span></div>
+<p>启动后立即发送温湿度和水电设备的随机数据，关闭页面后仍会继续运行。</p>
+<div>每 <strong>5</strong>分钟一次</div>
+<svg class="wave" viewBox="0 0 340 84" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 0H20V20" stroke="#77d1c4" stroke-opacity=".23"/></pattern></defs>
+<rect width="340" height="84" fill="url(#grid)"/><path d="M0 47H35L46 34L58 55L82 55L95 11L115 75L132 44H164L178 30L198 60L210 44H245L256 19L270 67L287 43H340" stroke="#86eacd" stroke-linejoin="round" stroke-width="2.4"/>
+</svg>
+<small id="next"></small>
+<button id="toggle" disabled>启动定时模拟</button>
+</aside>
+</div>
+<section class="log">
+<div class="row"><h2>发送记录</h2><small>最近 30 条 · 代理确认后，仍需核对平台入库结果</small></div>
+<div class="scroll"><table><thead><tr><th>发送时间</th><th>设备编号</th><th>方式</th><th>模拟读数</th><th>发布状态</th></tr></thead><tbody id="events"></tbody></table></div>
+<p id="empty">暂无发送记录，选择一种设备开始测试。</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let state,category,working=false,refreshing=false
+const params=new URLSearchParams(location.search)
+const origins=['http://localhost:5173','http://127.0.0.1:5173','http://127.0.0.1:5176','http://localhost:5176']
+const base=origins.includes(params.get('origin'))?params.get('origin'):origins[0]
+const faults={environment:['高温',42],meter:['用水异常',4]}
+function simulate(fault){
+ if(working)return
+ for(const m of category.metrics)$(m.key).value=m.example
+ if(fault)$(category.metrics[0].key).value=faults[category.kind][1]
+ send('manual')
+}
+$('fault').onclick=()=>simulate(true)
+$('restore').onclick=()=>simulate(false)
+function topic(){
+ const query='?'+new URLSearchParams({kind:category.kind,device:$('device').value})
+ $('screen').href=base+'/data'+query
+ $('admin').href=base+'/admin/iot'+query
+ $('topic').textContent=state.prefix+'/'+$('device').value+'/data' }
+function choose(c){
+ category=c
+ for(const el of $('tabs').children)el.setAttribute('aria-pressed',el.value===c.kind)
+ $('device').value=c.device
+ $('known').replaceChildren(...state.nodes.filter(n=>n.kind===c.kind).map(n=>new Option(n.device,n.device)))
+ $('fault').textContent='模拟'+faults[c.kind][0]
+ $('fields').replaceChildren()
+ for(const m of c.metrics){
+  const label=document.createElement('label'),wrap=document.createElement('span'),input=document.createElement('input'),unit=document.createElement('small')
+  label.textContent=m.label
+  Object.assign(input,{type:'number',min:m.min,max:m.max,step:m.integer?1:'any',required:true,id:m.key,value:m.example})
+  unit.textContent=m.unit;wrap.append(input,unit);label.append(wrap);$('fields').append(label)
+ }
+ $('feedback').textContent=''
+ topic()
+}
+function controls(){
+ const running=state?.next>0
+ $('toggle').disabled=working||(!running&&(!state?.connected||state.busy))
+ $('restore').disabled=$('fault').disabled=$('manual').disabled=$('random').disabled=working||!state?.connected||state.busy
+ $('toggle').textContent=running?'暂停定时模拟':'启动定时模拟'
+ $('running').textContent=running?'运行中':'已暂停'
+ $('next').textContent=running?'下次上报　'+new Date(state.next).toLocaleTimeString('zh-CN'):'每台设备各发送一条'
+}
+function render(data){
+ state=data
+ $('connection').textContent=data.connected?'MQTT 已连接':'等待 MQTT 连接'
+ $('connection').classList.toggle('on',data.connected)
+ if(!category){
+  for(const c of data.categories){
+   const btn=document.createElement('button')
+   btn.value=c.kind;btn.textContent=c.label;btn.onclick=()=>choose(c);$('tabs').append(btn)
+  }
+  choose(data.categories.find(c=>c.kind===params.get('kind'))||data.categories[0])
+  if((!params.has('kind')||params.get('kind')===category.kind)&&/^[a-zA-Z0-9_-]{1,48}$/.test(params.get('device')||'')){$('device').value=params.get('device');topic()}
+ }
+ controls()
+ $('events').replaceChildren()
+ $('empty').hidden=!!data.events?.length
+ for(const e of data.events||[]){
+  const row=$('events').insertRow(),c=data.categories.find(x=>x.kind===e.kind)
+  const readings=c.metrics.map(m=>m.label+' '+e.values[m.key]+m.unit).join(' · ')
+  for(const value of [new Date(e.measured_at).toLocaleTimeString('zh-CN'),e.device,e.mode,readings,e.result])row.insertCell().textContent=value
+  row.title=e.message_id;row.lastChild.className=e.result==='代理已确认'?'tag':'bad'
+ }
+}
+async function refresh(){
+ if(refreshing)return
+ refreshing=true
+ try{const res=await fetch('/status');render(await res.json())}
+ catch{$('connection').textContent='模拟器离线';$('connection').classList.remove('on');for(const k of ['toggle','manual','random'])$(k).disabled=true}
+ finally{refreshing=false}
+}
+async function send(action){
+ if(working)return
+ const payload={action}
+ if(action==='manual'||action==='random'){
+  if(!$('device').reportValidity())return
+  Object.assign(payload,{kind:category.kind,device:$('device').value})
+  if(action==='manual')payload.values=Object.fromEntries(category.metrics.map(m=>[m.key,$(m.key).valueAsNumber]))
+ }
+ working=true;controls();$('feedback').className='';$('feedback').textContent='正在提交…'
+ try{
+  const res=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json','X-Simulator':'local'},body:JSON.stringify(payload)})
+  if(!res.ok)throw Error(await res.text())
+  $('feedback').textContent=action==='start'?'定时模拟已启动':action==='stop'?'定时模拟已暂停':'代理已确认，请在平台核对接收记录'
+ }catch(e){$('feedback').className='bad';$('feedback').textContent=e.message}
+ finally{working=false;await refresh()}
+}
+$('device').oninput=topic
+$('toggle').onclick=()=>send(state.next>0?'stop':'start')
+$('form').onsubmit=e=>{e.preventDefault();send('manual')}
+$('random').onclick=()=>send('random')
+controls();refresh();setInterval(refresh,2000)
+</script>
+</body>
+</html>
