@@ -3,6 +3,10 @@ set -Eeuo pipefail
 
 root=/opt/xiatiao
 sha=${1:-}
+if [[ $# -eq 1 && $sha == base ]]; then
+    git --git-dir="$root/source.git" rev-parse --verify refs/heads/main 2>/dev/null || true
+    exit 0
+fi
 [[ $# -eq 1 && $sha =~ ^[0-9a-f]{40}$ ]] || { echo 'Expected a full commit SHA' >&2; exit 2; }
 cd "$root"
 exec 9>"$root/deploy.lock"
@@ -34,7 +38,7 @@ stage=$(mktemp -d "$root/build.XXXXXXXX")
 trap 'find "$stage" -depth -delete' EXIT
 bundle="$stage/source.bundle"
 # The bundle enters git as data and cannot change the server deployment scripts.
-timeout 180 python3 -c '
+timeout 900 python3 -c '
 import sys
 limit = 512 * 1024 * 1024
 written = 0
@@ -44,13 +48,16 @@ while chunk := sys.stdin.buffer.read(1024 * 1024):
         sys.exit("Deployment bundle exceeds 512 MiB")
     sys.stdout.buffer.write(chunk)
 ' > "$bundle"
-[[ "$("${source_git[@]}" bundle list-heads "$bundle" HEAD)" == "$sha HEAD" ]] || {
-    echo 'The received bundle does not match the tested commit' >&2
-    exit 2
-}
-if ! "${source_git[@]}" cat-file -e "$sha^{commit}" 2>/dev/null; then
-    "${source_git[@]}" fetch --no-tags "$bundle" HEAD
+if [[ -s "$bundle" ]]; then
+    [[ "$("${source_git[@]}" bundle list-heads "$bundle" HEAD)" == "$sha HEAD" ]] || {
+        echo 'The received bundle does not match the tested commit' >&2
+        exit 2
+    }
+    if ! "${source_git[@]}" cat-file -e "$sha^{commit}" 2>/dev/null; then
+        "${source_git[@]}" fetch --no-tags "$bundle" HEAD
+    fi
 fi
+"${source_git[@]}" cat-file -e "$sha^{commit}"
 "${source_git[@]}" archive "$sha" frontend smartcomunity | tar -x -C "$stage"
 for service in frontend backend; do
     dir=$service
@@ -75,6 +82,7 @@ if "${compose[@]}" up -d --no-build --wait --wait-timeout 100 &&
        python3 -c 'import json, sys; sys.exit(json.load(sys.stdin).get("code") != 200)'; then
     printf '%s\n' "$sha" > current.tmp
     mv current.tmp current
+    "${source_git[@]}" update-ref refs/heads/main "$sha"
     echo "Deployed $sha"
 else
     if [[ -n "$previous" && "$previous" != "$sha" ]]; then

@@ -69,9 +69,20 @@ jobs:
           umask 077
           printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/xiatiao.key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/xiatiao.known_hosts"
-          git bundle create "$RUNNER_TEMP/xiatiao.bundle" HEAD
-          ssh -T -i "$RUNNER_TEMP/xiatiao.key" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$RUNNER_TEMP/xiatiao.known_hosts" \
-            -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
-            -l xiatiao-deploy -- "$DEPLOY_HOST" "$GITHUB_SHA" < "$RUNNER_TEMP/xiatiao.bundle"
+          ssh_command=(
+            ssh -T -i "$RUNNER_TEMP/xiatiao.key"
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+            -o "UserKnownHostsFile=$RUNNER_TEMP/xiatiao.known_hosts"
+            -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3
+            -l xiatiao-deploy -- "$DEPLOY_HOST"
+          )
+          base=$("${ssh_command[@]}" base)
+          bundle="$RUNNER_TEMP/xiatiao.bundle"
+          if [[ "$base" == "$GITHUB_SHA" ]]; then
+            : > "$bundle"
+          elif [[ $base =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$base" "$GITHUB_SHA"; then
+            git bundle create "$bundle" HEAD "^$base"
+          else
+            git bundle create "$bundle" HEAD
+          fi
+          "${ssh_command[@]}" "$GITHUB_SHA" < "$bundle"

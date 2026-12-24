@@ -150,7 +150,7 @@ GitHub Actions 在提交 PR 时检查前后端，`main` 更新后在两项检查
 
 仓库变量 `XIATIAO_DEPLOY_HOST` 指定服务器地址。仓库 Secrets
 `XIATIAO_DEPLOY_SSH_KEY` 和 `XIATIAO_DEPLOY_KNOWN_HOSTS` 用于部署认证。
-部署专用账号的 SSH 密钥只允许触发部署。Actions 通过 SSH 发送 Git bundle，
+部署专用账号的 SSH 密钥只允许触发部署。Actions 通过 SSH 按服务器已有提交发送增量 Git bundle，
 服务器核对提交 SHA 和 `main` 当前版本，构建成功后检查网站并记录部署版本。
 
 前端在服务器上监听 `127.0.0.1:8188`。可运行
