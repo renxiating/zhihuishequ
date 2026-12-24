@@ -11,13 +11,14 @@ RUN go mod download
 # 复制所有后端代码
 COPY . .
 # 静态编译Go程序，适配alpine轻量镜像
-RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o smartserver ./cmd/main.go
+RUN CGO_ENABLED=0 go build -o smartserver ./cmd && \
+    CGO_ENABLED=0 go build -o mqtt-sender ./cmd/mqtt-sender
 
 # 运行阶段：轻量镜像运行
 FROM alpine:latest
 WORKDIR /app
 # 复制编译产物
-COPY --from=builder /app/smartserver .
+COPY --from=builder /app/smartserver /app/mqtt-sender ./
 # 复制生产环境配置文件
 COPY --from=builder /app/config/prod.example.yaml ./config/prod.yaml
 ENV APP_ENV=prod

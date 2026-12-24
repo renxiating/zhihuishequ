@@ -134,7 +134,7 @@
                     认领
                   </button>
                   <button
-                    v-if="!e.repair_id && !e.recovered_at && !e.closed_at"
+                    v-if="!data.simulated && !e.repair_id && !e.recovered_at && !e.closed_at"
                     :disabled="busy"
                     @click="act(e, 'repair')"
                   >
@@ -365,7 +365,7 @@ function exportRecords() {
   const link = document.createElement('a')
   link.href = url
   link.download =
-    category.value.label + '-' + (filterDevice.value || '全部设备') + '-' + hours.value + '小时.csv'
+    (data.value.simulated ? '模拟数据-' : '') + category.value.label + '-' + (filterDevice.value || '全部设备') + '-' + hours.value + '小时.csv'
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

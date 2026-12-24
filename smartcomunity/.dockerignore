@@ -15,5 +15,7 @@ uploads
 tmp
 bin
 smartserver
-mqtt-sender
+/mqtt-sender
+!cmd/mqtt-sender/
+!cmd/mqtt-sender/**
 sql

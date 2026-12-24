@@ -26,9 +26,10 @@
         <el-table :data="list" class="custom-table" style="width: 100%" v-loading="loadingData" :empty-text="'暂无物业费账单记录'">
           <el-table-column prop="id" label="账单 ID" width="100" align="center" />
 
-          <el-table-column prop="user_id" label="绑定用户 ID" min-width="120" align="center">
+          <el-table-column label="账单住户" min-width="175" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="user-id-text">{{ row.user_id }}</span>
+              {{ row.resident?.account || '用户 #' + row.user_id }}
+              <span v-if="row.resident?.real_name"> · {{ row.resident.real_name }}</span>
             </template>
           </el-table-column>
 
@@ -89,15 +90,8 @@
         class="premium-dialog"
         :close-on-click-modal="false"
       >
-        <el-form label-position="top" class="premium-form">
-          <el-form-item label="用户 ID" required>
-             <el-input
-               v-model.number="form.user_id"
-               type="number"
-               placeholder="请输入需要下发账单的用户 ID"
-               class="custom-input"
-             />
-          </el-form-item>
+        <el-form v-if="showModal" label-position="top" class="premium-form">
+          <ResidentLookup v-model="resident" :disabled="loading" />
 
           <el-form-item label="账单月份 (YYYY-MM)" required>
              <el-input
@@ -110,7 +104,8 @@
           <el-form-item label="应缴金额 (¥)" required>
              <el-input-number
                v-model="form.amount"
-               :min="0"
+               :min="0.01"
+               :max="99999999.99"
                :precision="2"
                style="width: 100%"
                class="custom-input-number highlight-number"
@@ -121,7 +116,7 @@
         <template #footer>
           <div class="modal-actions">
             <button class="action-btn btn-default" @click="showModal = false">取消放弃</button>
-            <button class="action-btn btn-primary" @click="saveCreate" :disabled="loading">
+            <button class="action-btn btn-primary" @click="saveCreate" :disabled="loading || !resident">
               {{ loading ? '正在生成...' : '确认下发' }}
             </button>
           </div>
@@ -135,6 +130,7 @@
 <script setup>
 import { ref, onMounted, reactive } from 'vue'
 import Navbar from '@/components/layout/Navbar.vue'
+import ResidentLookup from '@/components/admin/ResidentLookup.vue'
 import { getAdminPropertyFeeList, createPropertyFee } from '@/api/admin'
 import dayjs from 'dayjs'
 import { ElMessage } from 'element-plus'
@@ -164,28 +160,28 @@ const fetchData = async () => {
 // Modal
 const showModal = ref(false)
 const loading = ref(false)
+const resident = ref(null)
 const form = reactive({
-  user_id: '',
   month: dayjs().format('YYYY-MM'),
   amount: 200
 })
 
 const openCreateModal = () => {
-  form.user_id = ''
+  resident.value = null
   form.month = dayjs().format('YYYY-MM')
   form.amount = 200
   showModal.value = true
 }
 
 const saveCreate = async () => {
-  if (!form.user_id || !form.month || form.amount <= 0) {
+  if (!resident.value || !form.month || !form.amount || form.amount <= 0) {
     ElMessage.warning('请填写完整的账单信息')
     return
   }
   loading.value = true
   try {
     await createPropertyFee({
-      user_id: Number(form.user_id),
+      user_id: resident.value.id,
       month: form.month,
       amount: Number(form.amount)
     })
@@ -193,7 +189,7 @@ const saveCreate = async () => {
     showModal.value = false
     fetchData()
   } catch (error) {
-    ElMessage.error('创建失败: ' + (error.response?.data?.message || '未知错误'))
+    ElMessage.error(error.response?.data?.msg || '创建失败')
   } finally {
     loading.value = false
   }

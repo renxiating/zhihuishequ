@@ -2,12 +2,15 @@ package iot
 
 import (
 	"context"
+	"errors"
 	"log"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+	mysqlcfg "github.com/go-sql-driver/mysql"
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
@@ -24,19 +27,30 @@ type Reading struct {
 func (Reading) TableName() string { return "iot_readings" }
 
 type Receiver struct {
-	db       *gorm.DB
-	client   mqtt.Client
-	prefix   string
-	state    atomic.Value
-	rejected atomic.Uint64
-	mu       sync.Mutex
-	updates  chan struct{}
+	db        *gorm.DB
+	client    mqtt.Client
+	prefix    string
+	simulated bool
+	state     atomic.Value
+	rejected  atomic.Uint64
+	mu        sync.Mutex
+	updates   chan struct{}
 }
 
-func Start(db *gorm.DB) *Receiver {
-	r := &Receiver{updates: make(chan struct{}), db: db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})}
+func Start(db *gorm.DB, demoDSN string) *Receiver {
+	r := &Receiver{updates: make(chan struct{}), simulated: demoDSN != ""}
+	if r.simulated {
+		demoDB, err := openDemoDB(db, demoDSN)
+		if err != nil {
+			log.Print("物联网演示数据库配置或连接失败")
+			r.state.Store("演示数据库连接失败")
+			return r
+		}
+		db = demoDB
+	}
+	r.db = db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 	r.state.Store("未配置 MQTT")
-	cfg, err := Load()
+	cfg, err := loadConfig(r.simulated)
 	if err != nil {
 		log.Print(err)
 		r.state.Store("MQTT 配置错误")
@@ -72,6 +86,27 @@ func Start(db *gorm.DB) *Receiver {
 	r.client = mqtt.NewClient(opts)
 	r.client.Connect()
 	return r
+}
+
+func openDemoDB(businessDB *gorm.DB, dsn string) (*gorm.DB, error) {
+	cfg, err := mysqlcfg.ParseDSN(dsn)
+	if err != nil || cfg.DBName == "" {
+		return nil, errors.New("演示数据库地址无效")
+	}
+	if businessDB.Migrator().CurrentDatabase() == cfg.DBName {
+		return nil, errors.New("演示模式必须使用独立数据库")
+	}
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		return nil, err
+	}
+	conn, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	conn.SetMaxOpenConns(4)
+	conn.SetMaxIdleConns(2)
+	return db, nil
 }
 
 func (r *Receiver) receive(c mqtt.Client, msg mqtt.Message) {
@@ -128,6 +163,7 @@ func (r *Receiver) Changes() <-chan struct{} {
 }
 
 type Dashboard struct {
+	Simulated  bool       `json:"simulated"`
 	State      string     `json:"state"`
 	Rejected   uint64     `json:"rejected"`
 	Categories []Category `json:"categories"`
@@ -141,7 +177,7 @@ type Dashboard struct {
 }
 
 func (r *Receiver) Dashboard(ctx context.Context, kind, device string, group bool) (Dashboard, error) {
-	result := Dashboard{State: r.state.Load().(string), Rejected: r.rejected.Load(), Categories: Categories, Now: time.Now()}
+	result := Dashboard{Simulated: r.simulated, State: r.state.Load().(string), Rejected: r.rejected.Load(), Categories: Categories, Now: time.Now()}
 	if r.client == nil {
 		return result, nil
 	}

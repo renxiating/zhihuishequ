@@ -167,6 +167,9 @@ func (r *Receiver) Locate(ctx context.Context, d Device) error {
 	return nil
 }
 func (r *Receiver) Handle(ctx context.Context, id uint64, action, note string, uid int64) error {
+	if r.simulated && action == "repair" {
+		return errors.New("模拟告警不能生成正式报修工单")
+	}
 	if r.client == nil || uid <= 0 || id == 0 {
 		return errors.New("事件不可用")
 	}

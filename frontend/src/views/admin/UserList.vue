@@ -17,7 +17,7 @@
         <div class="header-actions">
           <el-input
             v-model="keyword"
-            placeholder="搜索登录账号 / 昵称 / 手机号 / 真实姓名"
+            placeholder="搜索账号、昵称、姓名、手机、邮箱"
             class="search-input"
             clearable
             @keyup.enter="handleSearch"
@@ -34,17 +34,23 @@
 
       <!-- 深度美化的表格容器 -->
       <div class="table-wrapper">
-        <el-table :data="users" class="custom-table" style="width: 100%" v-loading="loadingData" :empty-text="'暂无匹配的用户数据'">
-          <el-table-column prop="id" label="用户 ID" width="100" align="center">
+        <el-table :data="users" class="custom-table" style="width: 100%" v-loading="loadingData" :empty-text="listError || '暂无匹配的用户数据'">
+          <el-table-column prop="id" label="用户 ID" width="88" align="center">
             <template #default="{ row }">
               <span class="user-id-text">{{ row.id }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column prop="account" label="登录账号" min-width="160" show-overflow-tooltip>
+          <el-table-column prop="account" label="登录账号" min-width="145" show-overflow-tooltip>
             <template #default="{ row }">
               <strong v-if="row.account" class="text-primary">{{ row.account }}</strong>
               <span v-else class="text-secondary">未设置</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="username" label="显示昵称" min-width="130" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span :class="row.username ? 'text-primary' : 'text-secondary'">{{ row.username || '未填写' }}</span>
             </template>
           </el-table-column>
 
@@ -60,17 +66,23 @@
             <template #default="scope">
               <span class="mobile-text" v-if="scope.row.verified_mobile">{{ scope.row.verified_mobile }}</span>
               <span class="mobile-text" v-else-if="scope.row.mobile" title="旧手机号，未验证">{{ scope.row.mobile }}<br />未验证</span>
-              <span v-else>-</span>
+              <span v-else class="text-secondary">未绑定</span>
             </template>
           </el-table-column>
 
-          <el-table-column prop="balance" label="账户余额" width="140" align="right">
+          <el-table-column prop="verified_email" label="绑定邮箱" min-width="196" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span :class="row.verified_email ? 'text-primary' : 'text-secondary'">{{ row.verified_email || '未绑定' }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column prop="balance" label="账户余额" width="110" align="right">
             <template #default="scope">
               <span class="price-text"><span class="currency">¥</span>{{ Number(scope.row.balance).toFixed(2) }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column prop="role" label="系统角色" width="130" align="center">
+          <el-table-column prop="role" label="系统角色" width="114" align="center">
              <template #default="scope">
                <span class="role-badge" :class="`role-${scope.row.role}`">
                  {{ getRoleText(scope.row.role) }}
@@ -86,7 +98,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="created_at" label="注册时间" min-width="180">
+          <el-table-column prop="created_at" label="注册时间" min-width="166">
              <template #default="scope">
                <div class="time-cell">
                  <el-icon><Clock /></el-icon>
@@ -206,6 +218,7 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const loadingData = ref(false)
+const listError = ref('')
 
 const formatDate = (date) => dayjs(date).format('YYYY-MM-DD HH:mm')
 
@@ -221,6 +234,7 @@ const handleSearch = () => {
 
 const fetchUsers = async () => {
   loadingData.value = true
+  listError.value = ''
   try {
     const res = await getUserList({
       page: page.value,
@@ -230,7 +244,8 @@ const fetchUsers = async () => {
     users.value = res.list || []
     total.value = res.total || 0
   } catch (error) {
-    console.error('获取用户列表失败', error)
+    listError.value = '用户列表加载失败，请重新搜索'
+    ElMessage.error(error.response?.data?.msg || listError.value)
   } finally {
     loadingData.value = false
   }
@@ -294,7 +309,7 @@ onMounted(() => {
 <style scoped>
 /* 全局页面底色与容器 */
 .admin-child-page { min-height: 100vh; background-color: #f8f9fa; padding-bottom: 80px; }
-.custom-container { max-width: 1280px; margin: 0 auto; }
+.custom-container { max-width: 1600px; margin: 0 auto; }
 
 /* 顶部返回导航 */
 .page-nav { padding: 24px 0 16px; }

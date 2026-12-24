@@ -1,0 +1,5 @@
+user xiatiao-demo-receiver
+topic read xiatiao/demo/+/data
+
+user xiatiao-demo-simulator
+topic write xiatiao/demo/+/data

@@ -71,10 +71,14 @@
              </template>
           </el-table-column>
 
-          <el-table-column prop="user_id" label="绑定用户ID" width="120" align="center">
-             <template #default="scope">
-               <span class="text-secondary">{{ scope.row.user_id || '-' }}</span>
-             </template>
+          <el-table-column label="绑定住户" min-width="175" show-overflow-tooltip>
+            <template #default="{ row }">
+              <template v-if="row.resident">
+                {{ row.resident.account || '用户 #' + row.user_id }}
+                <span v-if="row.resident.real_name"> · {{ row.resident.real_name }}</span>
+              </template>
+              <span v-else class="text-secondary">{{ row.user_id ? '用户 #' + row.user_id : '未绑定' }}</span>
+            </template>
           </el-table-column>
 
           <el-table-column prop="car_plate" label="绑定车牌" min-width="150">
@@ -120,24 +124,28 @@
         class="premium-dialog"
         :close-on-click-modal="false"
       >
-        <div class="premium-alert is-info">
-          <el-icon class="alert-icon"><InfoFilled /></el-icon>
-          <div class="alert-content">请输入用户 ID 和车牌号进行绑定。<strong>输入 ID 为 0 则解除绑定。</strong></div>
-        </div>
-
-        <el-form label-position="top" class="premium-form">
-          <el-form-item label="用户 ID (User ID)">
-            <el-input v-model.number="form.user_id" type="number" placeholder="输入绑定的用户 ID" class="custom-input" />
-          </el-form-item>
-          <el-form-item label="车牌号 (Car Plate)">
-            <el-input v-model="form.car_plate" placeholder="例如: 辽A66666" class="custom-input" />
+        <el-form v-if="showModal" label-position="top" class="premium-form">
+          <ResidentLookup v-model="resident" :disabled="loading" />
+          <el-form-item label="车牌号">
+            <el-input v-model.trim="form.car_plate" maxlength="32" placeholder="例如：辽A66666" class="custom-input" />
           </el-form-item>
         </el-form>
 
         <template #footer>
           <div class="modal-actions">
-            <button class="action-btn btn-default" @click="showModal = false">取消</button>
-            <button class="action-btn btn-primary" :disabled="loading" @click="saveAssign">
+            <el-popconfirm
+              v-if="currentItem.user_id"
+              title="确认解除该车位的住户和车牌绑定？"
+              confirm-button-text="确认解绑"
+              cancel-button-text="取消"
+              @confirm="saveAssign(0)"
+            >
+              <template #reference>
+                <button class="action-btn btn-outline" :disabled="loading">解除绑定</button>
+              </template>
+            </el-popconfirm>
+            <button class="action-btn btn-default" :disabled="loading" @click="showModal = false">取消</button>
+            <button class="action-btn btn-primary" :disabled="loading || !resident" @click="saveAssign(resident.id)">
               {{ loading ? '保存中...' : '确认保存' }}
             </button>
           </div>
@@ -174,9 +182,10 @@
 <script setup>
 import { ref, onMounted, reactive } from 'vue'
 import Navbar from '@/components/layout/Navbar.vue'
+import ResidentLookup from '@/components/admin/ResidentLookup.vue'
 import { getAdminParkingList, getParkingStats, assignParking, createParking } from '@/api/admin'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, Plus, Van, Warning, CircleCheck, InfoFilled } from '@element-plus/icons-vue'
+import { ArrowLeft, Plus, Van, Warning, CircleCheck } from '@element-plus/icons-vue'
 
 const list = ref([])
 const stats = ref({})
@@ -205,32 +214,31 @@ const fetchData = async () => {
 // Modal
 const showModal = ref(false)
 const currentItem = ref({})
-const form = reactive({
-  user_id: '',
-  car_plate: ''
-})
+const resident = ref(null)
+const form = reactive({ car_plate: '' })
 const loading = ref(false)
 
 const openAssignModal = (item) => {
   currentItem.value = item
-  form.user_id = item.user_id || ''
+  resident.value = item.resident || null
   form.car_plate = item.car_plate || ''
   showModal.value = true
 }
 
-const saveAssign = async () => {
+const saveAssign = async (userID) => {
+  if (loading.value) return
   loading.value = true
   try {
     await assignParking({
       id: currentItem.value.id,
-      user_id: Number(form.user_id),
+      user_id: userID,
       car_plate: form.car_plate
     })
-    ElMessage.success('分配/解绑操作成功')
+    ElMessage.success(userID === 0 ? '车位已解绑' : '车位已绑定')
     showModal.value = false
     fetchData()
   } catch (error) {
-    ElMessage.error('操作失败: ' + (error.response?.data?.message || '未知错误'))
+    ElMessage.error(error.response?.data?.msg || '操作失败')
   } finally {
     loading.value = false
   }
@@ -385,9 +393,6 @@ onMounted(() => {
 :deep(.premium-dialog .el-dialog__body) { padding: 24px 32px; }
 :deep(.premium-dialog .el-dialog__footer) { padding: 16px 32px 24px; border-top: 1px solid #f0f2f5; }
 
-.premium-alert { display: flex; align-items: flex-start; border-radius: 8px; padding: 12px 16px; font-size: 13px; line-height: 1.5; margin-bottom: 24px; }
-.premium-alert.is-info { background: #f0f7ff; border: 1px solid #cce3f6; color: #2d597b; }
-.alert-icon { font-size: 16px; margin-right: 8px; margin-top: 2px; }
 
 /* 深度定制表单输入框 */
 .premium-form :deep(.el-form-item__label) { font-weight: 600; color: #303133; padding-bottom: 8px; }

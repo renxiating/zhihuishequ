@@ -71,7 +71,7 @@ func main() {
 	r := gin.Default()
 	r.Use(middleware.CORS())
 
-	router.InitRouter(r, iot.Start(global.DB))
+	router.InitRouter(r, iot.Start(global.DB, os.Getenv("COMMUNITY_IOT_DEMO_DSN")))
 
 	port := config.Conf.Server.Port
 	if port == "" {

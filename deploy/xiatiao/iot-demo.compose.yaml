@@ -1,0 +1,30 @@
+name: xiatiao-iot-demo
+
+services:
+  mqtt:
+    image: eclipse-mosquitto:2.0
+    container_name: xiatiao-demo-mqtt
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./passwords:/mosquitto/config/passwords:ro
+      - ./acl:/mosquitto/config/acl:ro
+    networks:
+      app:
+        aliases: [xiatiao-demo-mqtt]
+
+  simulator:
+    image: xiatiao-iot-simulator:current
+    container_name: xiatiao-iot-simulator
+    restart: unless-stopped
+    command: ["./mqtt-sender"]
+    env_file: simulator.env
+    environment:
+      IOT_SIMULATOR_AUTOSTART: "1"
+    depends_on: [mqtt]
+    networks: [app]
+
+networks:
+  app:
+    external: true
+    name: xiatiao_default

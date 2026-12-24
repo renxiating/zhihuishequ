@@ -23,15 +23,25 @@ type Config struct {
 }
 
 func Load() (Config, error) {
+	return loadConfig(false)
+}
+
+func loadConfig(demo bool) (Config, error) {
 	v := viper.New()
-	v.SetConfigFile("config/mqtt.local.yaml")
-	v.SetEnvPrefix("MQTT")
-	v.AutomaticEnv()
 	v.SetDefault("prefix", "community/sim")
 	v.SetDefault("client_id", "smartcommunity")
-	if err := v.ReadInConfig(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Config{}, errors.New("无法读取 config/mqtt.local.yaml")
+	if demo {
+		v.SetEnvPrefix("COMMUNITY_IOT_DEMO")
+		v.SetDefault("prefix", "xiatiao/demo")
+		v.SetDefault("client_id", "xiatiao-demo")
+	} else {
+		v.SetConfigFile("config/mqtt.local.yaml")
+		v.SetEnvPrefix("MQTT")
+		if err := v.ReadInConfig(); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Config{}, errors.New("无法读取 config/mqtt.local.yaml")
+		}
 	}
+	v.AutomaticEnv()
 	cfg := Config{Broker: v.GetString("broker"), Prefix: v.GetString("prefix"), ClientID: v.GetString("client_id"), Username: v.GetString("username"), Password: v.GetString("password")}
 	if cfg.Broker == "" {
 		return cfg, nil

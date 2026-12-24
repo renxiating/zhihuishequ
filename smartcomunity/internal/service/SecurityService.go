@@ -1,9 +1,16 @@
 package service
 
 import (
+	"context"
 	"errors"
+	"strings"
+	"unicode/utf8"
+
 	"smartcommunity/internal/global"
 	"smartcommunity/internal/model"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type SecurityService struct{}
@@ -87,16 +94,37 @@ func (s *SecurityService) GetAllVisitors(page, size int) ([]model.Visitor, int64
 
 // --- 车位管理 (Admin) ---
 
-// GetAllParking 获取所有车位列表 (Admin)
-func (s *SecurityService) GetAllParking(page, size int) ([]model.Parking, int64, error) {
-	var list []model.Parking
+type AdminParking struct {
+	model.Parking
+	Resident *ResidentSummary `json:"resident"`
+}
+
+// GetAllParking includes identity summaries for the current page of assigned spaces.
+func (s *SecurityService) GetAllParking(page, size int) ([]AdminParking, int64, error) {
+	var spaces []model.Parking
 	var total int64
 	db := global.DB.Model(&model.Parking{})
-	db.Count(&total)
-
-	offset := (page - 1) * size
-	err := db.Order("id asc").Offset(offset).Limit(size).Find(&list).Error
-	return list, total, err
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := db.Order("id asc").Offset((page - 1) * size).Limit(size).Find(&spaces).Error; err != nil {
+		return nil, 0, err
+	}
+	ids := make([]int64, 0, len(spaces))
+	for _, space := range spaces {
+		if space.UserID > 0 {
+			ids = append(ids, space.UserID)
+		}
+	}
+	residents, err := residentsByID(global.DB, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	list := make([]AdminParking, 0, len(spaces))
+	for _, space := range spaces {
+		list = append(list, AdminParking{Parking: space, Resident: residents[space.UserID]})
+	}
+	return list, total, nil
 }
 
 // GetParkingStats 获取车位统计信息
@@ -116,30 +144,37 @@ func (s *SecurityService) GetParkingStats() (map[string]int64, error) {
 	}, nil
 }
 
-// AssignParking 为用户分配车位
-func (s *SecurityService) AssignParking(id int64, userID int64, carPlate string) error {
-	var parking model.Parking
-	if err := global.DB.First(&parking, id).Error; err != nil {
-		return errors.New("车位不存在")
+// AssignParking validates the confirmed resident. An explicit zero releases the space.
+func (s *SecurityService) AssignParking(ctx context.Context, id, userID int64, carPlate string) error {
+	if id <= 0 || userID < 0 {
+		return errors.New("车位或住户编号无效")
 	}
-
-	// 如果是解绑 (userID=0)
+	carPlate = strings.TrimSpace(carPlate)
+	if userID > 0 && utf8.RuneCountInString(carPlate) > 32 {
+		return errors.New("车牌号不能超过 32 个字符")
+	}
+	status := 1
 	if userID == 0 {
-		return global.DB.Model(&parking).Updates(map[string]interface{}{
-			"user_id":   0,
-			"car_plate": "",
-			"status":    0,
-		}).Error
+		status, carPlate = 0, ""
 	}
-
-	// Admin has the right to re-assign, so we allow overwriting.
-	// Only check if userID is valid if needed (we assume valid for now)
-
-	return global.DB.Model(&parking).Updates(map[string]interface{}{
-		"user_id":   userID,
-		"car_plate": carPlate,
-		"status":    1,
-	}).Error
+	return global.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if userID != 0 {
+			if err := lockActiveResident(tx, userID); err != nil {
+				return err
+			}
+		}
+		var parking model.Parking
+		err := tx.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).First(&parking, id).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("车位不存在")
+		}
+		if err != nil {
+			return err
+		}
+		return tx.Model(&parking).Updates(map[string]interface{}{
+			"user_id": userID, "car_plate": carPlate, "status": status,
+		}).Error
+	})
 }
 
 // CreateParking 创建新车位

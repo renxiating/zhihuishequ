@@ -156,13 +156,16 @@ func (h *FinanceHandler) ListTransactions(c *gin.Context) {
 }
 
 func (h *FinanceHandler) CreatePropertyFee(c *gin.Context) {
-	var req model.PropertyFee
+	var req struct {
+		UserID int64   `json:"user_id"`
+		Month  string  `json:"month"`
+		Amount float64 `json:"amount"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, "invalid request parameters")
+		response.Fail(c, "账单参数无效")
 		return
 	}
-
-	if err := h.Service.CreatePropertyFee(&req); err != nil {
+	if err := h.Service.CreatePropertyFee(c.Request.Context(), req.UserID, req.Month, req.Amount); err != nil {
 		response.Fail(c, err.Error())
 		return
 	}

@@ -137,6 +137,7 @@ func InitRouter(r *gin.Engine, receiver *iot.Receiver) {
 		private.GET("/admin/menu/list", middleware.RequireRole("admin"), adminHandler.ListMenus)
 		private.POST("/admin/role/bind_menu", middleware.RequireRole("admin"), adminHandler.BindRoleMenu)
 		private.GET("/admin/user/list", middleware.RequireRole("admin"), adminHandler.ListUsers)
+		private.POST("/admin/residents/lookup", middleware.RequireRole("admin", "property"), adminHandler.LookupResident)
 		private.POST("/admin/user/freeze", middleware.RequireRole("admin"), adminHandler.FreezeUser)
 		private.POST("/admin/user/assign_role", middleware.RequireRole("admin"), adminHandler.AssignRole)
 		private.POST("/admin/user/update_balance", middleware.RequireRole("admin"), adminHandler.UpdateUserBalance)

@@ -93,6 +93,10 @@ SELECT id, username, role FROM sys_user WHERE id = @admin_id;
 
 发送器和接收端需使用同一 Broker 和主题前缀。也可设置 `MQTT_BROKER`、`MQTT_USERNAME`、`MQTT_PASSWORD`、`MQTT_PREFIX`、`MQTT_CA_FILE` 和 `MQTT_CLIENT_ID`。未设置 Broker 时后端跳过 MQTT 初始化，其他业务仍可运行。
 
+服务器可运行 [演示 Compose](deploy/xiatiao/iot-demo.compose.yaml)。Broker 仅在 `xiatiao_default` 网络接受连接，模拟器每 5 分钟上报默认台账的 12 个点位。后端通过 `COMMUNITY_IOT_DEMO_DSN` 连接独立的 MySQL 演示库，通过 `COMMUNITY_IOT_DEMO_BROKER`、`COMMUNITY_IOT_DEMO_USERNAME` 和 `COMMUNITY_IOT_DEMO_PASSWORD` 接收读数。演示告警不会生成正式报修工单。
+
+部署时把 [Broker 配置](deploy/xiatiao/iot-demo.mosquitto.conf) 和 [ACL](deploy/xiatiao/iot-demo.acl) 分别安装为 `mosquitto.conf` 和 `acl`，并为 Broker 和模拟器配置 `passwords` 与 `simulator.env`。模拟器沿用 `MQTT_` 前缀的配置和 `xiatiao/demo` 主题。将包含 `mqtt-sender` 的后端镜像标记为 `xiatiao-iot-simulator:current` 后启动服务。
+
 ## 配置与部署
 
 后端按 `APP_ENV` 读取工作目录中的 `config/<环境名>.yaml`，默认环境是 `dev`。从 [开发模板](smartcomunity/config/dev.example.yaml) 或 [生产模板](smartcomunity/config/prod.example.yaml) 创建本地配置。环境变量可覆盖对应的模板值。

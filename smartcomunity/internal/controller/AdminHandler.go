@@ -87,6 +87,22 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 	response.Success(c, gin.H{"list": list, "total": total})
 }
 
+func (h *AdminHandler) LookupResident(c *gin.Context) {
+	var req struct {
+		Identifier string `json:"identifier"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, "参数错误")
+		return
+	}
+	resident, err := h.Service.LookupResident(c.Request.Context(), req.Identifier)
+	if err != nil {
+		response.Fail(c, err.Error())
+		return
+	}
+	response.Success(c, resident)
+}
+
 func (h *AdminHandler) FreezeUser(c *gin.Context) {
 	var req struct {
 		ID     int64 `json:"id"`

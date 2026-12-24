@@ -74,11 +74,13 @@ func (s *AdminService) ListUsers(page, size int, keyword string) ([]model.SysUse
 
 	if keyword != "" {
 		like := "%" + keyword + "%"
-		db = db.Where("account LIKE ? OR username LIKE ? OR mobile LIKE ? OR verified_mobile LIKE ? OR real_name LIKE ?", like, like, like, like, like)
+		db = db.Where("account LIKE ? OR username LIKE ? OR mobile LIKE ? OR verified_mobile LIKE ? OR verified_email LIKE ? OR real_name LIKE ?", like, like, like, like, like, like)
 	}
 
-	db.Count(&total)
-	err := db.Offset((page - 1) * size).Limit(size).Find(&users).Error
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	err := db.Order("id ASC").Offset((page - 1) * size).Limit(size).Find(&users).Error
 	return users, total, err
 }
 

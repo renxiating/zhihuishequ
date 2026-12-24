@@ -11,6 +11,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -85,7 +86,7 @@ func (s *simulator) publish(sample iot.Sample, mode string) error {
 // The timer lives in Go, so closing the browser doesn't stop automatic sends.
 func (s *simulator) tick(now time.Time) {
 	s.mu.Lock()
-	if s.next.IsZero() || now.Before(s.next) || s.busy {
+	if s.next.IsZero() || now.Before(s.next) || s.busy || !s.client.IsConnectionOpen() {
 		s.mu.Unlock()
 		return
 	}
@@ -202,14 +203,22 @@ func main() {
 	}
 	s := &simulator{client: mqtt.NewClient(cfg.Options("tx")), prefix: cfg.Prefix}
 	s.client.Connect()
-	go func() {
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for now := range ticker.C {
-			s.tick(now)
-		}
-	}()
+	if os.Getenv("IOT_SIMULATOR_AUTOSTART") == "1" {
+		s.next = time.Now()
+		log.Print("模拟器每 5 分钟上报一轮读数")
+		runSchedule(s)
+		return
+	}
+	go runSchedule(s)
 	log.Print("模拟器控制台 http://" + address)
 	server := &http.Server{Addr: address, Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 12 * time.Second}
 	log.Fatal(server.ListenAndServe())
+}
+
+func runSchedule(s *simulator) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for now := range ticker.C {
+		s.tick(now)
+	}
 }

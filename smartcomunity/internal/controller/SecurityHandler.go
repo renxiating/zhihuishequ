@@ -44,16 +44,16 @@ func (h *SecurityHandler) GetParkingStats(c *gin.Context) {
 func (h *SecurityHandler) AssignParking(c *gin.Context) {
 	var req struct {
 		ID       int64  `json:"id"`
-		UserID   int64  `json:"user_id"`
+		UserID   *int64 `json:"user_id"`
 		CarPlate string `json:"car_plate"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Fail(c, "参数错误")
+	if err := c.ShouldBindJSON(&req); err != nil || req.UserID == nil {
+		response.Fail(c, "请选择住户或明确解除绑定")
 		return
 	}
 
-	if err := h.Service.AssignParking(req.ID, req.UserID, req.CarPlate); err != nil {
-		response.Fail(c, "操作失败: "+err.Error())
+	if err := h.Service.AssignParking(c.Request.Context(), req.ID, *req.UserID, req.CarPlate); err != nil {
+		response.Fail(c, err.Error())
 		return
 	}
 	response.Success(c, nil)

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -310,30 +311,64 @@ func (s *FinanceService) GetTransactionList(userID int64, page, size int) ([]mod
 	return list, total, err
 }
 
-func (s *FinanceService) CreatePropertyFee(fee *model.PropertyFee) error {
-	var count int64
-	global.DB.Model(&model.PropertyFee{}).
-		Where("user_id = ? AND month = ?", fee.UserID, fee.Month).
-		Count(&count)
-	if count > 0 {
-		return errors.New("property fee for this month already exists")
+func (s *FinanceService) CreatePropertyFee(ctx context.Context, userID int64, month string, amount float64) error {
+	if userID < 1 {
+		return errors.New("请选择账单住户")
+	}
+	month = strings.TrimSpace(month)
+	parsed, err := time.Parse("2006-01", month)
+	if err != nil || parsed.Year() < 1 {
+		return errors.New("账单月份格式应为 YYYY-MM")
+	}
+	cents := math.Round(amount * 100)
+	if !(amount >= 0.01 && amount <= 99999999.99) || math.Abs(amount*100-cents) > 0.00001 {
+		return errors.New("应缴金额须在 0.01 至 99999999.99 元之间，最多保留两位小数")
 	}
 
-	fee.Status = 0
-	fee.UsedPoints = 0
-	fee.UsedBalance = 0
-	return global.DB.Create(fee).Error
+	return global.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockActiveResident(tx, userID); err != nil {
+			return err
+		}
+		var count int64
+		if err := tx.Model(&model.PropertyFee{}).
+			Where("user_id = ? AND month = ?", userID, month).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			return errors.New("该住户本月的物业费账单已存在")
+		}
+		return tx.Create(&model.PropertyFee{UserID: userID, Month: month, Amount: cents / 100}).Error
+	})
 }
 
-func (s *FinanceService) ListAllPropertyFees(page, size int) ([]model.PropertyFee, int64, error) {
-	var list []model.PropertyFee
+type AdminPropertyFee struct {
+	model.PropertyFee
+	Resident *ResidentSummary `json:"resident"`
+}
+
+func (s *FinanceService) ListAllPropertyFees(page, size int) ([]AdminPropertyFee, int64, error) {
+	var fees []model.PropertyFee
 	var total int64
 	db := global.DB.Model(&model.PropertyFee{})
-	db.Count(&total)
-
-	offset := (page - 1) * size
-	err := db.Order("id desc").Offset(offset).Limit(size).Find(&list).Error
-	return list, total, err
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := db.Order("id desc").Offset((page - 1) * size).Limit(size).Find(&fees).Error; err != nil {
+		return nil, 0, err
+	}
+	ids := make([]int64, 0, len(fees))
+	for _, fee := range fees {
+		ids = append(ids, fee.UserID)
+	}
+	residents, err := residentsByID(global.DB, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	list := make([]AdminPropertyFee, 0, len(fees))
+	for _, fee := range fees {
+		list = append(list, AdminPropertyFee{PropertyFee: fee, Resident: residents[fee.UserID]})
+	}
+	return list, total, nil
 }
 
 func amountToCents(amount float64) int {

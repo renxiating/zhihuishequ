@@ -46,6 +46,10 @@ export function getUserList(params) {
   })
 }
 
+export function lookupResident(identifier) {
+  return request({ url: '/admin/residents/lookup', method: 'post', data: { identifier } })
+}
+
 export function freezeUser(data) {
   return request({
     url: '/admin/user/freeze',
