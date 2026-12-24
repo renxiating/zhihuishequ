@@ -8,8 +8,8 @@ cd "$root"
 exec 9>"$root/deploy.lock"
 flock 9
 
-git --git-dir=source.git fetch --no-tags --depth=1 origin refs/heads/main
-tip=$(git --git-dir=source.git rev-parse FETCH_HEAD)
+git --git-dir=source.git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=45 fetch --no-tags origin +refs/heads/main:refs/heads/main
+tip=$(git --git-dir=source.git rev-parse refs/heads/main)
 if [[ "$sha" != "$tip" ]]; then
     echo "Skipped $sha because main is now $tip"
     exit 0
