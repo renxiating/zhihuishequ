@@ -8,11 +8,21 @@ cd "$root"
 exec 9>"$root/deploy.lock"
 flock 9
 
-git --git-dir=source.git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=45 fetch --no-tags origin +refs/heads/main:refs/heads/main
-tip=$(git --git-dir=source.git rev-parse refs/heads/main)
+source_git=(git --git-dir=source.git)
+remote=$(timeout 45 "${source_git[@]}" ls-remote --exit-code origin refs/heads/main)
+tip=${remote%%[[:space:]]*}
 if [[ "$sha" != "$tip" ]]; then
     echo "Skipped $sha because main is now $tip"
     exit 0
+fi
+if ! "${source_git[@]}" cat-file -e "$sha^{commit}" 2>/dev/null; then
+    timeout 180 "${source_git[@]}" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=45 \
+        fetch --no-tags origin +refs/heads/main:refs/heads/main
+    tip=$("${source_git[@]}" rev-parse refs/heads/main)
+    if [[ "$sha" != "$tip" ]]; then
+        echo "Skipped $sha because main changed during the fetch"
+        exit 0
+    fi
 fi
 
 compose=(docker compose --project-directory "$root" -f "$root/compose.yaml")
@@ -24,7 +34,7 @@ fi
 
 stage=$(mktemp -d "$root/build.XXXXXXXX")
 trap 'find "$stage" -depth -delete' EXIT
-git --git-dir=source.git archive "$sha" frontend smartcomunity | tar -x -C "$stage"
+"${source_git[@]}" archive "$sha" frontend smartcomunity | tar -x -C "$stage"
 for service in frontend backend; do
     dir=$service
     if [[ $service == backend ]]; then dir=smartcomunity; fi
@@ -35,7 +45,7 @@ for service in frontend backend; do
 done
 
 # A newer push can arrive while images are building.
-remote=$(git --git-dir=source.git ls-remote origin refs/heads/main)
+remote=$(timeout 45 "${source_git[@]}" ls-remote --exit-code origin refs/heads/main)
 if [[ ${remote%%[[:space:]]*} != "$sha" ]]; then
     echo "Skipped $sha because main moved during the build"
     exit 0
