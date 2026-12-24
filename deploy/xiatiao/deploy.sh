@@ -11,7 +11,8 @@ flock 9
 source_git=(git --git-dir=source.git)
 main_tip() {
     curl -fsS --retry 2 --connect-timeout 6 --max-time 12 \
-        https://api.github.com/repos/renxiating/zhihuishequ/git/ref/heads/main |
+        -H 'Cache-Control: no-cache' \
+        "https://api.github.com/repos/renxiating/zhihuishequ/git/ref/heads/main?deploy=$(date +%s%N)" |
         python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["sha"])'
 }
 
