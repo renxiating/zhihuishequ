@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"mime/multipart"
 	"strconv"
@@ -23,8 +22,7 @@ import (
 const communityGreenPointsLeaderboardKey = "community_green_points_total_earned_leaderboard"
 
 type GreenPointService struct {
-	aiService      AIService
-	storageService StorageService
+	aiService AIService
 }
 
 type GarbageRewardResponse struct {
@@ -46,16 +44,9 @@ type GreenPointLeaderboardItem struct {
 }
 
 func (s *GreenPointService) UploadGarbage(userID int64, fileHeader *multipart.FileHeader) (*GarbageRewardResponse, error) {
-	imageURL, objectKey, err := s.storageService.UploadMultipartFile(fileHeader, "green-points")
+	imageURL, err := buildDataURLFromFile(fileHeader)
 	if err != nil {
-		// Development fallback: if MinIO is unreachable, use base64 data URL directly for vision model.
-		imageURL, err = buildDataURLFromFile(fileHeader)
-		if err != nil {
-			log.Printf("upload garbage image failed and fallback failed: %v", err)
-			return nil, err
-		}
-		objectKey = ""
-		log.Printf("upload garbage image failed, fallback to base64: %v", err)
+		return nil, err
 	}
 
 	recognitionResult, err := s.aiService.RecognizeGarbage(imageURL)
@@ -65,10 +56,8 @@ func (s *GreenPointService) UploadGarbage(userID int64, fileHeader *multipart.Fi
 	}
 
 	result := &GarbageRewardResponse{
-		ImageURL:  imageURL,
-		ObjectKey: objectKey,
-		Points:    recognitionResult.Points,
-		Reason:    recognitionResult.Reason,
+		Points: recognitionResult.Points,
+		Reason: recognitionResult.Reason,
 	}
 
 	err = global.DB.Transaction(func(tx *gorm.DB) error {
@@ -318,20 +307,9 @@ func buildUserNickname(user model.SysUser) string {
 }
 
 func buildDataURLFromFile(fileHeader *multipart.FileHeader) (string, error) {
-	src, err := fileHeader.Open()
+	data, contentType, err := ReadImageUpload(fileHeader)
 	if err != nil {
 		return "", err
-	}
-	defer src.Close()
-
-	data, err := io.ReadAll(src)
-	if err != nil {
-		return "", err
-	}
-
-	contentType := fileHeader.Header.Get("Content-Type")
-	if strings.TrimSpace(contentType) == "" {
-		contentType = "image/jpeg"
 	}
 
 	return "data:" + contentType + ";base64," + base64.StdEncoding.EncodeToString(data), nil

@@ -18,6 +18,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type UserService struct{}
@@ -98,11 +99,37 @@ func (s *UserService) Logout(userID int64) error {
 	return global.RDB.Del(ctx, redisKey).Err()
 }
 
-// UpdateInfo 修改用户信息
-// UpdateInfo 修改用户信息
+// UpdateInfo updates the profile and records the old avatar for removal on commit.
 func (s *UserService) UpdateInfo(userID int64, updates map[string]interface{}) error {
-	// 只更新非空字段，由Controller层组装 updates map
-	return global.DB.Model(&model.SysUser{}).Where("id = ?", userID).Updates(updates).Error
+	var oldKey string
+	err := global.DB.Transaction(func(tx *gorm.DB) error {
+		newAvatar, changed := updates["avatar"].(string)
+		if changed {
+			key := managedImageKey(newAvatar)
+			if key != "" && !strings.HasPrefix(key, ImageCommon+"/") && !ownsImage(newAvatar, ImageAvatar, userID) {
+				return errors.New("无效的头像图片")
+			}
+			var user model.SysUser
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "avatar").First(&user, userID).Error; err != nil {
+				return err
+			}
+			if newAvatar != user.Avatar {
+				if err := checkImageAssignment(tx, newAvatar, ImageAvatar); err != nil {
+					return err
+				}
+			}
+			key, err := queueReplacedImage(tx, user.Avatar, newAvatar, ImageAvatar)
+			if err != nil {
+				return err
+			}
+			oldKey = key
+		}
+		return tx.Model(&model.SysUser{}).Where("id = ?", userID).Updates(updates).Error
+	})
+	if err == nil {
+		processImageDeletion(oldKey)
+	}
+	return err
 }
 
 // ChangePassword 修改密码

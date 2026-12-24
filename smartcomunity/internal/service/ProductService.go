@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type ProductService struct{}
@@ -96,6 +97,9 @@ func (s *ProductService) Create(product *model.Product) error {
 	product.IsPromotion = calcIsPromotion(product.OriginalPrice, product.Price)
 
 	return global.DB.Transaction(func(tx *gorm.DB) error {
+		if err := checkImageAssignment(tx, product.ImageURL, ImageProduct); err != nil {
+			return err
+		}
 		if err := tx.Create(product).Error; err != nil {
 			return fmt.Errorf("create product failed: %w", err)
 		}
@@ -123,7 +127,22 @@ func (s *ProductService) Update(product *model.Product) error {
 
 	product.IsPromotion = calcIsPromotion(product.OriginalPrice, product.Price)
 
-	return global.DB.Transaction(func(tx *gorm.DB) error {
+	var oldKey string
+	err := global.DB.Transaction(func(tx *gorm.DB) error {
+		var old model.Product
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "image_url").First(&old, product.ID).Error; err != nil {
+			return err
+		}
+		if old.ImageURL != product.ImageURL {
+			if err := checkImageAssignment(tx, product.ImageURL, ImageProduct); err != nil {
+				return err
+			}
+		}
+		key, err := queueReplacedImage(tx, old.ImageURL, product.ImageURL, ImageProduct)
+		if err != nil {
+			return err
+		}
+		oldKey = key
 		// Use map to ensure zero values (e.g. status=0) are persisted.
 		updates := map[string]interface{}{
 			"name":           product.Name,
@@ -142,6 +161,10 @@ func (s *ProductService) Update(product *model.Product) error {
 		}
 		return s.syncPromotionRecord(tx, product.ID, product.IsPromotion)
 	})
+	if err == nil {
+		processImageDeletion(oldKey)
+	}
+	return err
 }
 
 func (s *ProductService) Delete(id int64) error {

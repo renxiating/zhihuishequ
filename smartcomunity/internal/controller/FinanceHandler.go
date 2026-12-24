@@ -31,6 +31,9 @@ func (h *FinanceHandler) Pay(c *gin.Context) {
 	uid := userID.(int64)
 
 	req, err := parseFinancePayRequest(c)
+	if req != nil && req.FaceImageURL != "" {
+		defer (service.StorageService{}).DiscardPaymentCapture(uid, req.FaceImageURL)
+	}
 	if err != nil {
 		response.Fail(c, err.Error())
 		return
@@ -58,7 +61,7 @@ func (h *FinanceHandler) Pay(c *gin.Context) {
 			return
 		}
 
-		score, err := faceService.CompareFace(user.FaceImageURL, req.FaceImageURL)
+		score, err := faceService.CompareCapturedFace(uid, user.FaceImageURL, req.FaceImageURL)
 		if err != nil {
 			log.Print("face verification failed")
 			response.Fail(c, "人脸验证失败，请稍后重试")
@@ -205,17 +208,17 @@ func parseFinancePayRequest(c *gin.Context) (*financePayRequest, error) {
 		}
 	}
 	if req.BusinessType == 0 {
-		return nil, fmt.Errorf("business_type is required")
+		return req, fmt.Errorf("business_type is required")
 	}
 	if req.PayType == "" {
 		req.PayType = service.AuthTypePassword
 	}
 
 	if req.BusinessID <= 0 {
-		return nil, fmt.Errorf("business_id is required")
+		return req, fmt.Errorf("business_id is required")
 	}
 	if req.PayType != service.AuthTypePassword && req.PayType != service.AuthTypeFace {
-		return nil, fmt.Errorf("pay_type must be password or face")
+		return req, fmt.Errorf("pay_type must be password or face")
 	}
 
 	return req, nil

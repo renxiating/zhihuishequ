@@ -449,6 +449,7 @@ const handleUpload = async (event) => {
 
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("purpose", "product");
 
   uploading.value = true;
   try {

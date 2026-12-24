@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"smartcommunity/internal/config"
@@ -26,6 +27,7 @@ func main() {
 	global.InitMinio(config.Conf.MinIO)
 
 	if err := global.DB.AutoMigrate(
+		&model.ImageDeletion{},
 		&model.SysUser{},
 		&model.SysRole{},
 		&model.SysMenu{},
@@ -56,6 +58,8 @@ func main() {
 	); err != nil {
 		log.Fatalf("database migration failed: %v", err)
 	}
+
+	service.StartImageCleanup(context.Background())
 
 	if os.Getenv("COMMUNITY_LOCAL_ONLY") != "1" {
 		service.StartAIReportDailyScheduler()

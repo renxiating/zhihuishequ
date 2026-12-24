@@ -4,7 +4,6 @@ import (
 	"smartcommunity/internal/model"
 	"smartcommunity/internal/service"
 	"smartcommunity/pkg/response"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -239,42 +238,23 @@ func (h *UserHandler) Info(c *gin.Context) {
 	response.Success(c, user)
 }
 
-// RegisterFace 人脸录入
-// 支持两种方式：
-// 1) multipart/form-data 传 file 字段，服务端上传 MinIO 得到 URL
-// 2) application/json 直接传 face_image_url
+// RegisterFace stores an enrollment photo privately for future comparisons.
 func (h *UserHandler) RegisterFace(c *gin.Context) {
-	userID, _ := c.Get("userID")
-	uid := userID.(int64)
-
-	faceImageURL := ""
-
+	uid := c.GetInt64("userID")
 	file, err := c.FormFile("file")
-	if err == nil && file != nil {
-		storage := service.StorageService{}
-		url, _, uploadErr := storage.UploadMultipartFile(file, "face")
-		if uploadErr != nil {
-			response.Fail(c, "face image upload failed: "+uploadErr.Error())
-			return
-		}
-		faceImageURL = url
-	} else {
-		var req struct {
-			FaceImageURL string `json:"face_image_url"`
-		}
-		if bindErr := c.ShouldBindJSON(&req); bindErr != nil {
-			response.Fail(c, "invalid request parameters")
-			return
-		}
-		faceImageURL = strings.TrimSpace(req.FaceImageURL)
-	}
-
-	if faceImageURL == "" {
-		response.Fail(c, "face image is required")
+	if err != nil {
+		response.Fail(c, "face image file is required")
 		return
 	}
 
+	storage := service.StorageService{}
+	faceImageURL, _, err := storage.UploadMultipartFile(c.Request.Context(), file, service.ImageEnrollment, uid)
+	if err != nil {
+		response.Fail(c, "face image upload failed: "+err.Error())
+		return
+	}
 	if err := h.Service.RegisterFace(uid, faceImageURL); err != nil {
+		storage.DiscardFailedEnrollment(uid, faceImageURL)
 		response.Fail(c, "face register failed: "+err.Error())
 		return
 	}

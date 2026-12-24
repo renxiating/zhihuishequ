@@ -435,6 +435,7 @@ async function handleUpload(event) {
 
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("purpose", "avatar");
 
   try {
     const res = await request({
@@ -578,14 +579,7 @@ async function saveFace() {
     const formData = new FormData();
     formData.append("file", faceBlob.value, `face-register-${Date.now()}.jpg`);
 
-    const uploadRes = await request({
-      url: "/upload",
-      method: "post",
-      data: formData,
-      headers: { "Content-Type": "multipart/form-data" },
-    });
-
-    await registerFace({ face_image_url: uploadRes.url });
+    await registerFace(formData);
     await userStore.fetchUserInfo();
     ElMessage.success("人脸特征录入成功");
     closeFaceDialog();

@@ -29,6 +29,8 @@ func InitRouter(r *gin.Engine, receiver *iot.Receiver) {
 
 	publicAPI := r.Group("/api/v1")
 	{
+		publicAPI.GET("/media/*key", uploadHandler.PublicImage)
+		publicAPI.HEAD("/media/*key", uploadHandler.PublicImage)
 		publicAPI.POST("/register", userHandler.Register)
 		publicAPI.POST("/login", userHandler.Login)
 		publicAPI.POST("/send_code", userHandler.SendCode)

@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -75,6 +76,17 @@ func newAliyunFaceClient() (*facebody.Client, error) {
 	return facebody.NewClient(cfg)
 }
 
+// CompareCapturedFace reads the current user's private capture and enrolled photo.
+func (s *FaceService) CompareCapturedFace(userID int64, registered, captured string) (float32, error) {
+	if !ownsImage(captured, ImageCapture, userID) {
+		return 0, errors.New("invalid payment capture")
+	}
+	if managedImageKey(registered) != "" && !ownsImage(registered, ImageEnrollment, userID) {
+		return 0, errors.New("invalid enrolled face image")
+	}
+	return s.CompareFace(registered, captured)
+}
+
 // CompareFace downloads both images, optimizes payload size, and uses CompareFaceAdvance.
 func (s *FaceService) CompareFace(urlA, urlB string) (float32, error) {
 	if s == nil || s.client == nil {
@@ -116,6 +128,18 @@ func (s *FaceService) CompareFace(urlA, urlB string) (float32, error) {
 }
 
 func downloadAndOptimizeImage(rawURL string) ([]byte, error) {
+	if key := managedImageKey(rawURL); key != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
+		defer cancel()
+		data, err := readStoredImage(ctx, key)
+		if err != nil {
+			return nil, err
+		}
+		if optimized, err := compressImageIfNeeded(data); err == nil {
+			return optimized, nil
+		}
+		return data, nil
+	}
 	parsed, err := url.ParseRequestURI(rawURL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid image url: %w", err)
@@ -169,6 +193,13 @@ func compressImageIfNeeded(raw []byte) ([]byte, error) {
 		return raw, nil
 	}
 
+	size, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	if int64(size.Width)*int64(size.Height) > 20_000_000 {
+		return nil, errors.New("image dimensions are too large")
+	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err

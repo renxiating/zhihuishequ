@@ -545,7 +545,7 @@ func (s *AIService) verifyAIFacePayment(userID int64, faceImageURL string) error
 		log.Printf("face service init failed in ai pay, userID=%d err=%v", userID, err)
 		return errors.New("人脸服务暂不可用，请稍后重试")
 	}
-	score, err := faceService.CompareFace(user.FaceImageURL, faceImageURL)
+	score, err := faceService.CompareCapturedFace(userID, user.FaceImageURL, faceImageURL)
 	if err != nil {
 		log.Printf("face verification failed in ai pay, userID=%d err=%v", userID, err)
 		return errors.New("人脸验证失败，请稍后重试")

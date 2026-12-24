@@ -27,15 +27,6 @@ func (h *AIHandler) Send(c *gin.Context) {
 		return
 	}
 
-	content := strings.TrimSpace(req.Content)
-	if content == "" {
-		content = strings.TrimSpace(req.Message)
-	}
-	if content == "" {
-		response.Fail(c, "content cannot be empty")
-		return
-	}
-
 	userIDVal, exists := c.Get("userID")
 	if !exists {
 		response.FailWithCode(c, 401, "please login first")
@@ -44,6 +35,17 @@ func (h *AIHandler) Send(c *gin.Context) {
 	userID, ok := userIDVal.(int64)
 	if !ok || userID <= 0 {
 		response.FailWithCode(c, 401, "invalid login status")
+		return
+	}
+	if req.FaceImageURL != "" {
+		defer (service.StorageService{}).DiscardPaymentCapture(userID, strings.TrimSpace(req.FaceImageURL))
+	}
+	content := strings.TrimSpace(req.Content)
+	if content == "" {
+		content = strings.TrimSpace(req.Message)
+	}
+	if content == "" {
+		response.Fail(c, "content cannot be empty")
 		return
 	}
 
