@@ -59,6 +59,9 @@ func main() {
 		log.Fatalf("database migration failed: %v", err)
 	}
 
+	if err := service.BackfillLegacyAccounts(global.DB); err != nil {
+		log.Fatalf("account migration failed: %v", err)
+	}
 	service.StartImageCleanup(context.Background())
 
 	if os.Getenv("COMMUNITY_LOCAL_ONLY") != "1" {

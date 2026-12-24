@@ -41,12 +41,14 @@
           class="login-form"
         >
           <div class="form-group">
-            <label>手机号</label>
+            <label for="login-account">登录账号</label>
             <input
-              v-model="form.mobile"
-              type="tel"
+              id="login-account"
+              v-model.trim="form.account"
+              type="text"
+              autocomplete="username"
               class="input"
-              placeholder="请输入手机号"
+              placeholder="请输入登录账号或原手机号"
               required
             />
           </div>
@@ -55,6 +57,7 @@
             <input
               v-model="form.password"
               type="password"
+              autocomplete="current-password"
               class="input"
               placeholder="请输入密码"
               required
@@ -81,8 +84,10 @@
           <div class="form-group">
             <label>手机号</label>
             <input
-              v-model="codeForm.mobile"
+              v-model.trim="codeForm.mobile"
               type="tel"
+              autocomplete="tel"
+              maxlength="11"
               class="input"
               placeholder="请输入手机号"
               required
@@ -92,8 +97,12 @@
             <label>验证码</label>
             <div class="code-input-group">
               <input
-                v-model="codeForm.code"
+                v-model.trim="codeForm.code"
                 type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxlength="6"
                 class="input"
                 placeholder="6位验证码"
                 required
@@ -101,13 +110,14 @@
               <button
                 type="button"
                 class="btn btn-secondary btn-code"
-                :disabled="timer > 0"
+                :disabled="sendingSms || timer > 0"
                 @click="sendSms"
               >
-                {{ timer > 0 ? `${timer}s` : "发送验证码" }}
+                {{ timer > 0 ? `${timer}s` : (sendingSms ? "发送中…" : "发送验证码") }}
               </button>
             </div>
           </div>
+          <p class="sms-note">手机号未绑定时，验证后会创建新账号。已有账号可先用密码登录，再到个人中心绑定。</p>
           <div class="form-footer">
             <router-link to="/register" class="link"
               >还没有账号？注册</router-link
@@ -150,9 +160,11 @@ function continueAfterLogin() {
 const loginType = ref("password");
 const loading = ref(false);
 const timer = ref(0);
+const sendingSms = ref(false);
+let smsInterval;
 const isThrottled = ref(false);
 
-const form = ref({ mobile: "", password: "" });
+const form = ref({ account: "", password: "" });
 const codeForm = ref({ mobile: "", code: "" });
 
 // 轮播壁纸（预加载所有图片，无闪动）
@@ -172,14 +184,15 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (bgTimer) clearInterval(bgTimer);
+  clearInterval(bgTimer);
+  clearInterval(smsInterval);
 });
 
 // 密码登录
 const handleLogin = async () => {
   if (isThrottled.value) return;
-  if (!/^1[3-9]\d{9}$/.test(form.value.mobile)) {
-    ElMessage.warning("请输入正确的11位手机号");
+  if (!form.value.account) {
+    ElMessage.warning("请输入登录账号");
     return;
   }
 
@@ -192,7 +205,7 @@ const handleLogin = async () => {
     ElMessage.success("登录成功！");
     continueAfterLogin();
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || "登录失败");
+    ElMessage.error(error.response?.data?.msg || error.message || "登录失败");
   } finally {
     loading.value = false;
   }
@@ -200,6 +213,7 @@ const handleLogin = async () => {
 
 // 发送验证码
 const sendSms = async () => {
+  if (sendingSms.value || timer.value > 0) return;
   if (!codeForm.value.mobile) {
     ElMessage.warning("请输入手机号");
     return;
@@ -208,16 +222,19 @@ const sendSms = async () => {
     ElMessage.warning("请输入正确的11位手机号");
     return;
   }
+  sendingSms.value = true;
   try {
-    await sendCode({ mobile: codeForm.value.mobile });
+    await sendCode({ mobile: codeForm.value.mobile, purpose: "login" });
     ElMessage.success("验证码已发送");
     timer.value = 60;
-    const interval = setInterval(() => {
+    smsInterval = setInterval(() => {
       timer.value--;
-      if (timer.value <= 0) clearInterval(interval);
+      if (timer.value <= 0) clearInterval(smsInterval);
     }, 1000);
   } catch (e) {
-    ElMessage.error(e.response?.data?.message || "发送失败");
+    ElMessage.error(e.response?.data?.msg || e.message || "发送失败");
+  } finally {
+    sendingSms.value = false;
   }
 };
 
@@ -234,8 +251,8 @@ const handleCodeLogin = async () => {
 
   loading.value = true;
   try {
-    await userStore.loginByCode(codeForm.value);
-    ElMessage.success("登录成功");
+    const result = await userStore.loginByCode(codeForm.value);
+    ElMessage.success(result.created ? "已创建账号，登录成功" : "登录成功");
     continueAfterLogin();
   } catch (e) {
     ElMessage.error(e.message || e.response?.data?.msg || "登录失败");
@@ -349,6 +366,13 @@ const handleCodeLogin = async () => {
 .input:focus {
   border-color: rgba(255, 255, 255, 0.5);
   background: rgba(255, 255, 255, 0.25);
+}
+
+.sms-note {
+  margin: 0;
+  color: #526078;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .form-footer {

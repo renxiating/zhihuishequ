@@ -30,6 +30,29 @@ jobs:
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: local_auth_fixture
+          MYSQL_ROOT_HOST: '%'
+          MYSQL_DATABASE: community_auth_test
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=12
     defaults:
       run:
         working-directory: smartcomunity
@@ -40,6 +63,9 @@ jobs:
           go-version: '1.24.5'
           cache-dependency-path: smartcomunity/go.sum
       - run: go test ./...
+        env:
+          COMMUNITY_TEST_MYSQL_DSN: root:local_auth_fixture@tcp(127.0.0.1:${{ job.services.mysql.ports['3306'] }})/community_auth_test?charset=utf8mb4&parseTime=true&loc=UTC
+          COMMUNITY_TEST_REDIS_ADDR: 127.0.0.1:${{ job.services.redis.ports['6379'] }}
       - run: go vet ./...
       - run: go build ./...
 

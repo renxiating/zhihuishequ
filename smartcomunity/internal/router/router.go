@@ -117,6 +117,8 @@ func InitRouter(r *gin.Engine, receiver *iot.Receiver) {
 
 		private.POST("/logout", userHandler.Logout)
 		private.POST("/user/update", userHandler.Update)
+		private.POST("/user/contact/send-code", userHandler.SendBindingCode)
+		private.POST("/user/contact/bind", userHandler.BindContact)
 		private.POST("/user/change_password", userHandler.ChangePassword)
 		private.POST("/user/face/register", userHandler.RegisterFace)
 		private.GET("/user/info", userHandler.Info)

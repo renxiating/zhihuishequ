@@ -30,3 +30,11 @@ export function registerFace(data) {
         data
     })
 }
+
+export function sendContactCode(data) {
+    return request({ url: '/user/contact/send-code', method: 'post', data })
+}
+
+export function bindContact(data) {
+    return request({ url: '/user/contact/bind', method: 'post', data })
+}

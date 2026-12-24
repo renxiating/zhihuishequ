@@ -74,7 +74,7 @@ func (s *AdminService) ListUsers(page, size int, keyword string) ([]model.SysUse
 
 	if keyword != "" {
 		like := "%" + keyword + "%"
-		db = db.Where("username LIKE ? OR mobile LIKE ? OR real_name LIKE ?", like, like, like)
+		db = db.Where("account LIKE ? OR username LIKE ? OR mobile LIKE ? OR verified_mobile LIKE ? OR real_name LIKE ?", like, like, like, like, like)
 	}
 
 	db.Count(&total)

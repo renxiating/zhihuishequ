@@ -3,6 +3,10 @@ package model
 import "time"
 
 type SysUser struct {
+	Account        *string   `gorm:"size:32;uniqueIndex" json:"account"`
+	VerifiedMobile *string   `gorm:"size:20;uniqueIndex" json:"verified_mobile"`
+	VerifiedEmail  *string   `gorm:"size:128;uniqueIndex" json:"verified_email"`
+	HasPassword    bool      `gorm:"-" json:"has_password"`
 	ID             int64     `gorm:"primaryKey" json:"id"`
 	Username       string    `gorm:"type:varchar(64)" json:"username"`
 	Password       string    `gorm:"type:varchar(255)" json:"-"`

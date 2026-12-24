@@ -261,9 +261,9 @@ func (s *FinanceService) Transfer(fromUserID int64, targetMobile string, amount 
 
 		var toUser model.SysUser
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("mobile = ?", targetMobile).
+			Where("verified_mobile = ?", strings.TrimSpace(targetMobile)).
 			First(&toUser).Error; err != nil {
-			return errors.New("payee not found")
+			return errors.New("请确认收款方已在个人中心绑定该手机号")
 		}
 		if toUser.ID == fromUserID {
 			return errors.New("cannot transfer to self")

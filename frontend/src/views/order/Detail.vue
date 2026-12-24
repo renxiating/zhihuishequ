@@ -116,7 +116,7 @@
                 <div class="info-row">
                   <span class="row-label">联系电话</span>
                   <span class="row-value">{{
-                    order.sys_user?.mobile || "-"
+                    order.sys_user?.verified_mobile || order.sys_user?.mobile || "-"
                   }}</span>
                 </div>
               </div>

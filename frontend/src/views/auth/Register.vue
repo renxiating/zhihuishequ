@@ -20,12 +20,17 @@
 
         <form @submit.prevent="handleRegister" class="login-form">
           <div class="form-group">
-            <label>手机号</label>
+            <label for="register-account">登录账号</label>
             <input
-              v-model="form.mobile"
-              type="tel"
+              id="register-account"
+              v-model.trim="form.account"
+              type="text"
+              autocomplete="username"
+              minlength="3"
+              maxlength="32"
+              pattern="[A-Za-z][A-Za-z0-9_]{2,31}"
               class="input"
-              placeholder="请输入手机号"
+              placeholder="3–32 位，以字母开头，可含数字和下划线"
               required
             />
           </div>
@@ -33,7 +38,8 @@
           <div class="form-group">
             <label>真实姓名</label>
             <input
-              v-model="form.real_name"
+              v-model.trim="form.real_name"
+              maxlength="64"
               type="text"
               class="input"
               placeholder="请输入真实姓名"
@@ -46,6 +52,7 @@
             <input
               v-model="form.password"
               type="password"
+              autocomplete="new-password"
               class="input"
               placeholder="请输入密码（至少6位）"
               required
@@ -77,12 +84,9 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const form = ref({
-  mobile: '',
+  account: '',
   real_name: '',
-  password: '',
-  username: '',
-  age: 0,
-  gender: 0
+  password: ''
 })
 
 const loading = ref(false)
@@ -107,17 +111,13 @@ onUnmounted(() => {
 });
 
 const handleRegister = async () => {
-  if (!form.value.username) {
-    form.value.username = 'user_' + form.value.mobile.slice(-6)
-  }
-
   loading.value = true
   try {
     await userStore.register(form.value)
     ElMessage.success('注册成功！请登录')
     router.push('/login')
   } catch (error) {
-    ElMessage.error(error.response?.data?.message || '注册失败')
+    ElMessage.error(error.response?.data?.msg || error.message || '注册失败')
   } finally {
     loading.value = false
   }

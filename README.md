@@ -62,7 +62,7 @@ npm ci
 npm run dev
 ```
 
-访问 [注册页](http://localhost:5173/register)，使用手机号和密码注册并登录。密码登录无需短信服务。Vite 将 `/api` 请求转发到 `http://127.0.0.1:8080`。后端端口变化时，在启动 Vite 前设置 `COMMUNITY_API_TARGET`。如果 5173 已被占用，请使用 Vite 输出的实际地址。
+访问 [注册页](http://localhost:5173/register)，填写唯一登录账号、姓名和密码注册。个人中心支持验证后绑定手机号和邮箱。密码登录无需短信服务。Vite 将 `/api` 请求转发到 `http://127.0.0.1:8080`。后端端口变化时，在启动 Vite 前设置 `COMMUNITY_API_TARGET`。如果 5173 已被占用，请使用 Vite 输出的实际地址。
 
 可在另一个终端运行 `Invoke-RestMethod http://localhost:5173/api/v1/notices` 检查代理和接口。新库中公告列表为空属于正常情况。
 
@@ -104,8 +104,13 @@ SELECT id, username, role FROM sys_user WHERE id = @admin_id;
 | 文件上传 | `COMMUNITY_MINIO_ENDPOINT`、`COMMUNITY_MINIO_BUCKET`、`COMMUNITY_MINIO_ACCESS_KEY`、`COMMUNITY_MINIO_SECRET_KEY`、`COMMUNITY_MINIO_USE_SSL` | 默认跳过存储桶检查。启用上传前准备好存储桶与访问权限 |
 | 智能管家与报表 | `COMMUNITY_AI_API_KEY`、`COMMUNITY_AI_BASE_URL`、`COMMUNITY_AI_MODEL`、`COMMUNITY_AI_VISION_MODEL` | 配置兼容的聊天补全服务。`COMMUNITY_LOCAL_ONLY=1` 仅关闭每日自动报表任务 |
 | 人脸核验 | `ALIYUN_ACCESS_KEY_ID`、`ALIYUN_ACCESS_KEY_SECRET`、`ALIYUN_FACEBODY_ENDPOINT` | 需要相应服务授权和可用的图像存储 |
-| 短信 | `COMMUNITY_SMS_URL` | 接收含 `targets` 和 `code` 的 JSON POST，成功返回 HTTP 200。验证码 5 分钟内有效且只能使用一次 |
+| 短信 | `COMMUNITY_SMS_URL`、可选 `COMMUNITY_SMS_TOKEN` | 支持短信登录、手机号绑定及密码重置。可沿用 Spug 短信模板的调用地址 |
+| 邮件 | `COMMUNITY_SMTP_HOST`、`COMMUNITY_SMTP_PORT`、`COMMUNITY_SMTP_USERNAME`、`COMMUNITY_SMTP_PASSWORD`、`COMMUNITY_SMTP_FROM_ADDRESS`、可选 `COMMUNITY_SMTP_FROM_NAME` | 支持邮箱验证码绑定。在 465 端口使用隐式 TLS，其他端口需支持 STARTTLS。也可通过 `COMMUNITY_EMAIL_URL` 和可选 `COMMUNITY_EMAIL_TOKEN` 配置 HTTP 邮件网关 |
 | App 下载 | `VITE_APP_DOWNLOAD_URL` | 前端构建时设置，仅填写公开下载地址 |
+
+短信和邮件发送服务需能从后端容器访问。通用 HTTP 网关接收 POST JSON，字段 `targets` 为单个手机号或邮箱，`code` 为六位字符串，`purpose` 为 `login`、`bind` 或 `reset`。设置网关 Token 时，后端通过 `Authorization: Bearer <token>` 发送。网关受理后返回 HTTP 200。Spug 根据模板接口使用 `targets` 或 `to`，并校验响应中的业务状态。验证码有效期为 5 分钟，只能使用一次。
+
+旧账号升级后可以用原手机号和原密码登录，也可以用个人中心显示的登录账号。旧手机号和邮箱需重新验证后才算绑定。用尚未绑定的手机号完成短信登录时，系统会创建一个新账号。
 
 前端 Docker 镜像内的 Nginx 监听 81 端口，代理目标为 `backend:8082`。后端镜像使用生产模板。部署时将两个容器接入同一网络，为后端设置 `backend` 网络别名，并注入容器可访问的 MySQL 和 Redis 地址。仓库没有捆绑数据库、Redis 或 MQTT 实例。
 

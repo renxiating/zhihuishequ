@@ -17,7 +17,7 @@
         <div class="header-actions">
           <el-input
             v-model="keyword"
-            placeholder="搜索用户名 / 手机号 / 真实姓名"
+            placeholder="搜索账号 / 用户名 / 手机号 / 真实姓名"
             class="search-input"
             clearable
             @keyup.enter="handleSearch"
@@ -55,9 +55,11 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="mobile" label="联系手机号" width="140" align="center">
+          <el-table-column prop="verified_mobile" label="联系手机号" width="140" align="center">
             <template #default="scope">
-              <span class="mobile-text">{{ scope.row.mobile || '-' }}</span>
+              <span class="mobile-text" v-if="scope.row.verified_mobile">{{ scope.row.verified_mobile }}</span>
+              <span class="mobile-text" v-else-if="scope.row.mobile" title="旧手机号，未验证">{{ scope.row.mobile }}<br />未验证</span>
+              <span v-else>-</span>
             </template>
           </el-table-column>
 

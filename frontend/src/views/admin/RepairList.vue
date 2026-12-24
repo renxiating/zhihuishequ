@@ -25,7 +25,7 @@
 
           <el-table-column label="电话" width="120">
             <template #default="{ row }">
-              {{ row.user ? row.user.mobile : '--' }}
+              {{ row.user?.verified_mobile || row.user?.mobile || '--' }}
             </template>
           </el-table-column>
 

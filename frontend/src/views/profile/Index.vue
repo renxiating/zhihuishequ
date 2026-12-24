@@ -22,7 +22,7 @@
             <h2 class="user-name">
               {{ userInfo.real_name || userInfo.username }}
             </h2>
-            <p class="user-mobile">{{ userInfo.mobile || "未绑定手机号" }}</p>
+            <p class="user-mobile">{{ userInfo.verified_mobile || "未绑定手机号" }}</p>
             <div class="user-tags">
               <span class="custom-tag tag-role">{{ roleText }}</span>
               <span
@@ -135,6 +135,9 @@
                 />
               </div>
             </el-form-item>
+            <el-form-item label="登录账号">
+              <el-input :model-value="userInfo.account || ''" readonly class="custom-input" />
+            </el-form-item>
             <el-form-item label="真实姓名">
               <el-input
                 v-model="editForm.real_name"
@@ -163,13 +166,6 @@
                 controls-position="right"
               />
             </el-form-item>
-            <el-form-item label="电子邮箱">
-              <el-input
-                v-model="editForm.email"
-                placeholder="请输入邮箱地址"
-                class="custom-input"
-              />
-            </el-form-item>
             <el-form-item class="form-actions">
               <el-button
                 type="primary"
@@ -182,9 +178,56 @@
           </el-form>
         </el-tab-pane>
 
-        <el-tab-pane label="修改密码" name="pwd">
+        <el-tab-pane label="联系方式" name="contact">
+          <el-form
+            v-for="contact in contactForms"
+            :key="contact.kind"
+            class="contact-form"
+            label-width="88px"
+            @submit.prevent="submitContact(contact)"
+          >
+            <el-form-item :label="contact.label">
+              <span>{{ userInfo[contact.key] || "未绑定" }}</span>
+            </el-form-item>
+            <el-form-item :label="`新${contact.label}`">
+              <el-input
+                v-model.trim="contact.target"
+                :type="contact.inputType"
+                :autocomplete="contact.inputType"
+                :maxlength="contact.maxLength"
+                :disabled="contact.sending || contact.binding"
+                :placeholder="`请输入${contact.label}`"
+              />
+            </el-form-item>
+            <el-form-item label="验证码">
+              <div class="contact-code">
+                <el-input
+                  v-model.trim="contact.code"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="6"
+                  placeholder="6 位验证码"
+                />
+                <el-button
+                  :loading="contact.sending"
+                  :disabled="contact.seconds > 0 || contact.binding"
+                  @click="sendProfileCode(contact)"
+                >
+                  {{ contact.seconds > 0 ? `${contact.seconds}s 后重发` : "发送验证码" }}
+                </el-button>
+              </div>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" native-type="submit" :loading="contact.binding" :disabled="contact.sending">
+                {{ userInfo[contact.key] ? "验证并更换" : "验证并绑定" }}
+              </el-button>
+            </el-form-item>
+          </el-form>
+        </el-tab-pane>
+
+        <el-tab-pane :label="needsOldPassword ? '修改密码' : '设置密码'" name="pwd">
           <el-form :model="pwdForm" label-width="80px" class="premium-form">
-            <el-form-item label="原密码">
+            <el-form-item v-if="needsOldPassword" label="原密码">
               <el-input
                 v-model="pwdForm.old_password"
                 type="password"
@@ -208,7 +251,7 @@
                 :loading="loading"
                 @click="submitPwd"
                 class="btn-submit-danger"
-                >确认修改并重新登录</el-button
+                >{{ needsOldPassword ? "确认修改并重新登录" : "设置密码并重新登录" }}</el-button
               >
             </el-form-item>
           </el-form>
@@ -326,7 +369,7 @@ import {
 import Navbar from "@/components/layout/Navbar.vue";
 import request from "@/utils/request";
 import { useUserStore } from "@/stores/user";
-import { updateUserInfo, changePassword, registerFace } from "@/api/user";
+import { bindContact, changePassword, registerFace, sendContactCode, updateUserInfo } from "@/api/user";
 
 const router = useRouter();
 const userStore = useUserStore();
@@ -341,6 +384,12 @@ const loading = ref(false);
 const fileInput = ref(null);
 const editForm = ref({});
 const pwdForm = ref({ old_password: "", new_password: "" });
+const needsOldPassword = computed(() => userInfo.value.has_password !== false);
+const contactForms = ref([
+  { kind: "mobile", label: "手机号", key: "verified_mobile", inputType: "tel", maxLength: 11, target: "", code: "", seconds: 0, sending: false, binding: false },
+  { kind: "email", label: "邮箱", key: "verified_email", inputType: "email", maxLength: 128, target: "", code: "", seconds: 0, sending: false, binding: false },
+]);
+const contactTimers = new Map();
 
 const showFaceDialog = ref(false);
 const faceVideoRef = ref(null);
@@ -419,7 +468,8 @@ function formatAmount(value) {
 }
 
 function openEditProfile() {
-  editForm.value = { ...userInfo.value };
+  const { avatar, real_name, username, gender, age } = userInfo.value;
+  editForm.value = { avatar, real_name, username, gender, age };
   pwdForm.value = { old_password: "", new_password: "" };
   activeTab.value = "info";
   showEditDialog.value = true;
@@ -464,8 +514,54 @@ async function submitInfo() {
   }
 }
 
+async function sendProfileCode(contact) {
+  if (!contact.target || contact.sending || contact.seconds > 0) {
+    if (!contact.target) ElMessage.warning(`请输入${contact.label}`);
+    return;
+  }
+
+  contact.sending = true;
+  try {
+    await sendContactCode({ kind: contact.kind, target: contact.target });
+    ElMessage.success("验证码已发送");
+    contact.seconds = 60;
+    const interval = setInterval(() => {
+      if (--contact.seconds === 0) {
+        clearInterval(interval);
+        contactTimers.delete(contact.kind);
+      }
+    }, 1000);
+    contactTimers.set(contact.kind, interval);
+  } catch (error) {
+    ElMessage.error(error.response?.data?.msg || error.message || "发送失败");
+  } finally {
+    contact.sending = false;
+  }
+}
+
+async function submitContact(contact) {
+  if (!contact.target || !/^[0-9]{6}$/.test(contact.code)) {
+    ElMessage.warning(`请输入${contact.label}和 6 位验证码`);
+    return;
+  }
+  if (contact.binding || contact.sending) return;
+
+  contact.binding = true;
+  try {
+    await bindContact({ kind: contact.kind, target: contact.target, code: contact.code });
+    contact.target = "";
+    contact.code = "";
+    await userStore.fetchUserInfo();
+    ElMessage.success(`${contact.label}绑定成功`);
+  } catch (error) {
+    ElMessage.error(error.response?.data?.msg || error.message || "绑定失败");
+  } finally {
+    contact.binding = false;
+  }
+}
+
 async function submitPwd() {
-  if (!pwdForm.value.old_password || !pwdForm.value.new_password) {
+  if ((needsOldPassword.value && !pwdForm.value.old_password) || !pwdForm.value.new_password) {
     ElMessage.warning("请输入完整密码");
     return;
   }
@@ -473,7 +569,7 @@ async function submitPwd() {
   loading.value = true;
   try {
     await changePassword(pwdForm.value);
-    ElMessage.success("密码已修改，请重新登录");
+    ElMessage.success("密码已保存，请重新登录");
     await userStore.logout();
     router.push("/login");
   } catch (error) {
@@ -607,6 +703,7 @@ watch(showFaceDialog, (visible) => {
 });
 
 onBeforeUnmount(() => {
+  for (const interval of contactTimers.values()) clearInterval(interval);
   stopFaceCamera();
 });
 
@@ -721,6 +818,17 @@ onMounted(() => {
   font-size: 26px;
   font-weight: 700;
   color: #2c3e50;
+}
+
+.contact-form + .contact-form {
+  padding-top: 16px;
+  border-top: 1px solid #ebeef5;
+}
+
+.contact-code {
+  display: flex;
+  gap: 8px;
+  width: 100%;
 }
 
 .user-mobile {
