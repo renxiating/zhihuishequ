@@ -99,6 +99,8 @@ type GarbageRecognitionResult struct {
 	Reason string `json:"reason"`
 }
 
+var errGarbageNotRecognized = errors.New("无法确认图片中的垃圾分类，请上传清晰的垃圾照片")
+
 type getRecentNoticesArgs struct {
 	Limit int `json:"limit"`
 }
@@ -1234,8 +1236,9 @@ func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult
 		model = config.Conf.AI.Model
 	}
 
-	basePrompt := `请识别图片中的垃圾是否已正确分类，并返回 1 到 50 的整数奖励积分。
-只返回 JSON，例如：{"points": 20, "reason": "分类准确"}。`
+	basePrompt := `请根据图片判断垃圾物品和分类是否正确。只有在照片中能清楚确认物品及分类正确时，才返回 recognized 为 true 和 1 到 50 的整数积分。
+照片模糊、没有垃圾、无法确认分类或分类错误时，必须返回 recognized 为 false、points 为 0，并说明原因。
+只返回一个 JSON 对象。成功示例：{"recognized":true,"points":20,"reason":"塑料瓶为可回收物，分类正确"}。`
 
 	buildMessages := func(prompt string) []dashScopeMessage {
 		return []dashScopeMessage{
@@ -1271,8 +1274,11 @@ func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult
 		if parseErr == nil {
 			return result, nil
 		}
+		if errors.Is(parseErr, errGarbageNotRecognized) {
+			return nil, parseErr
+		}
 		lastErr = parseErr
-		log.Printf("garbage recognition parse failed, attempt=%d content=%q err=%v", idx+1, content, parseErr)
+		log.Printf("garbage recognition parse failed, attempt=%d err=%v", idx+1, parseErr)
 	}
 
 	if lastErr == nil {
@@ -1379,84 +1385,30 @@ func extractMessageContent(content interface{}) string {
 }
 
 func parseGarbageRecognitionResult(raw string) (*GarbageRecognitionResult, error) {
-	candidates := buildGarbageJSONCandidates(raw)
-	var lastErr error
-	for _, clean := range candidates {
-		result, err := decodeGarbageRecognitionResult(clean)
-		if err == nil {
-			return result, nil
-		}
-		lastErr = err
+	content := strings.TrimSpace(raw)
+	if strings.HasPrefix(content, "```") && strings.HasSuffix(content, "```") {
+		content = strings.TrimPrefix(content, "```")
+		content = strings.TrimPrefix(content, "json")
+		content = strings.TrimSpace(strings.TrimSuffix(content, "```"))
 	}
-	if lastErr == nil {
-		lastErr = errors.New("empty response")
+	var payload struct {
+		GarbageRecognitionResult
+		Recognized *bool `json:"recognized"`
 	}
-	return nil, lastErr
-}
-
-func buildGarbageJSONCandidates(raw string) []string {
-	clean := strings.TrimSpace(raw)
-	clean = strings.TrimPrefix(clean, "```json")
-	clean = strings.TrimPrefix(clean, "```")
-	clean = strings.TrimSuffix(clean, "```")
-	clean = strings.TrimSpace(clean)
-	if clean == "" {
-		return nil
+	if err := json.Unmarshal([]byte(content), &payload); err != nil {
+		return nil, errors.New("garbage model did not return a complete JSON object")
 	}
-
-	candidates := make([]string, 0, 4)
-	seen := make(map[string]struct{}, 4)
-	appendCandidate := func(v string) {
-		v = strings.TrimSpace(v)
-		if v == "" {
-			return
-		}
-		if _, ok := seen[v]; ok {
-			return
-		}
-		seen[v] = struct{}{}
-		candidates = append(candidates, v)
+	if payload.Recognized == nil {
+		return nil, errors.New("garbage model did not confirm the recognition outcome")
 	}
-
-	appendCandidate(clean)
-
-	start := strings.Index(clean, "{")
-	end := strings.LastIndex(clean, "}")
-	if start >= 0 && end > start {
-		appendCandidate(clean[start : end+1])
+	if !*payload.Recognized {
+		return nil, errGarbageNotRecognized
 	}
-	if start >= 0 && end < start {
-		appendCandidate(clean[start:] + "}")
+	payload.Reason = strings.TrimSpace(payload.Reason)
+	if payload.Points < 1 || payload.Points > 50 || payload.Reason == "" {
+		return nil, errors.New("garbage model result is missing valid points or a reason")
 	}
-
-	re := regexp.MustCompile(`\{[\s\S]*\}`)
-	if match := re.FindString(clean); match != "" {
-		appendCandidate(match)
-	}
-
-	return candidates
-}
-
-func decodeGarbageRecognitionResult(clean string) (*GarbageRecognitionResult, error) {
-	normalized := strings.NewReplacer("“", "\"", "”", "\"", "，", ",", "：", ":").Replace(clean)
-	normalized = regexp.MustCompile(`,\s*}`).ReplaceAllString(normalized, "}")
-	normalized = strings.TrimSpace(normalized)
-
-	var result GarbageRecognitionResult
-	if err := json.Unmarshal([]byte(normalized), &result); err != nil {
-		return nil, err
-	}
-	if result.Points < 1 {
-		result.Points = 1
-	}
-	if result.Points > 50 {
-		result.Points = 50
-	}
-	result.Reason = strings.TrimSpace(result.Reason)
-	if result.Reason == "" {
-		result.Reason = "AI completed garbage classification analysis"
-	}
-	return &result, nil
+	return &payload.GarbageRecognitionResult, nil
 }
 
 func reverseChatMessages(messages []model.ChatMessage) {
