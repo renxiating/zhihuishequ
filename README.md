@@ -140,3 +140,19 @@ Pop-Location
 ```
 
 前端构建结果位于 `frontend/dist/`。提交前用 `git status --short` 和 `git diff --cached` 检查文件清单与变更。请将真实配置、证书、数据库备份及运行日志保存在版本库之外。`VITE_` 变量会进入客户端代码，不能用于存储密钥。
+
+### xiaomiserver 自动部署
+
+GitHub Actions 在提交 PR 时检查前后端，`main` 更新后在两项检查通过时部署。
+`deploy/xiatiao/` 保存服务器 Docker Compose 和部署脚本。服务器使用
+`xiatiao_community` MySQL 库、专用 MySQL 用户、私有 Redis 和持久卷。
+实际数据库连接、Redis 密码和 JWT 密钥保存在服务器的 `/opt/xiatiao/runtime.env`。
+
+仓库变量 `XIATIAO_DEPLOY_HOST` 指定服务器地址。仓库 Secrets
+`XIATIAO_DEPLOY_SSH_KEY` 和 `XIATIAO_DEPLOY_KNOWN_HOSTS` 用于部署认证。
+部署专用账号的 SSH 密钥只允许触发部署。服务器确认待部署提交是
+`main` 当前提交，构建成功后检查网站并记录部署版本。
+
+前端在服务器上监听 `127.0.0.1:8188`。可运行
+`ssh -N -L 8188:127.0.0.1:8188 xiaomiserver` 后访问
+[本机 8188 端口](http://127.0.0.1:8188/)。

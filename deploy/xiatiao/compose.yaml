@@ -1,0 +1,57 @@
+name: xiatiao
+
+services:
+  frontend:
+    image: xiatiao-frontend:${XIATIAO_RELEASE:?set XIATIAO_RELEASE}
+    container_name: xiatiao-frontend
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8188:81'
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:81/api/v1/notices']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  backend:
+    image: xiatiao-backend:${XIATIAO_RELEASE:?set XIATIAO_RELEASE}
+    container_name: xiatiao-backend
+    restart: unless-stopped
+    env_file: runtime.env
+    networks: [default, data]
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8082/api/v1/notices']
+      interval: 5s
+      timeout: 3s
+      retries: 18
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: xiatiao-redis
+    restart: unless-stopped
+    command: [redis-server, /usr/local/etc/redis/redis.conf]
+    volumes:
+      - redis-data:/data
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks: [data]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'REDISCLI_AUTH="$$(awk ''$$1 == "requirepass" {print $$2}'' /usr/local/etc/redis/redis.conf)" redis-cli --raw ping | grep -qx PONG'
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+networks:
+  data:
+    external: true
+    name: xiatiao-data
+
+volumes:
+  redis-data:

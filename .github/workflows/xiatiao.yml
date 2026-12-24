@@ -1,0 +1,72 @@
+name: Xiatiao CI and deploy
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: smartcomunity
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.5'
+          cache-dependency-path: smartcomunity/go.sum
+      - run: go test ./...
+      - run: go vet ./...
+      - run: go build ./...
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [frontend, backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: xiatiao-production
+      cancel-in-progress: false
+    steps:
+      - name: Deploy the tested commit to xiaomiserver
+        env:
+          DEPLOY_KEY: ${{ secrets.XIATIAO_DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.XIATIAO_DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.XIATIAO_DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_KEY:?missing XIATIAO_DEPLOY_SSH_KEY}"
+          : "${DEPLOY_KNOWN_HOSTS:?missing XIATIAO_DEPLOY_KNOWN_HOSTS}"
+          : "${DEPLOY_HOST:?missing XIATIAO_DEPLOY_HOST}"
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/xiatiao.key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/xiatiao.known_hosts"
+          ssh -i "$RUNNER_TEMP/xiatiao.key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$RUNNER_TEMP/xiatiao.known_hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
+            -l xiatiao-deploy -- "$DEPLOY_HOST" "$GITHUB_SHA"
