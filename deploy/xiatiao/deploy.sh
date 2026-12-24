@@ -76,13 +76,43 @@ if [[ "$sha" != "$tip" ]]; then
     exit 0
 fi
 
+# Only remove exited application containers and SHA-tagged images from this Compose project.
+prune_old_releases() {
+    local current_release=$1 rollback_release=$2
+    local service container repository tag
+    for service in frontend backend; do
+        while read -r container; do
+            [[ -n "$container" && "$container" != "xiatiao-$service" ]] || continue
+            docker container rm "$container" || echo "Retained container $container"
+        done < <(docker container ls --all --filter status=exited \
+            --filter label=com.docker.compose.project=xiatiao \
+            --filter "label=com.docker.compose.service=$service" --format '{{.Names}}')
+
+        while read -r repository tag; do
+            [[ "$repository" == "xiatiao-$service" && $tag =~ ^[0-9a-f]{40}$ ]] || continue
+            [[ "$tag" != "$current_release" && "$tag" != "$rollback_release" ]] || continue
+            docker image rm "$repository:$tag" || echo "Retained image $repository:$tag"
+        done < <(docker image ls --format '{{.Repository}} {{.Tag}}' "xiatiao-$service")
+    done
+}
+
 export XIATIAO_RELEASE="$sha"
 if "${compose[@]}" up -d --no-build --wait --wait-timeout 100 &&
    curl -fsS --max-time 8 http://127.0.0.1:8188/api/v1/notices |
        python3 -c 'import json, sys; sys.exit(json.load(sys.stdin).get("code") != 200)'; then
+    if [[ -n "$previous" && "$previous" != "$sha" ]]; then
+        printf '%s\n' "$previous" > previous.tmp
+        mv previous.tmp previous
+    fi
+    rollback_release=
+    if [[ -f previous ]]; then
+        read -r rollback_release < previous
+        [[ $rollback_release =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid rollback release record' >&2; exit 2; }
+    fi
     printf '%s\n' "$sha" > current.tmp
     mv current.tmp current
     "${source_git[@]}" update-ref refs/heads/main "$sha"
+    prune_old_releases "$sha" "$rollback_release"
     echo "Deployed $sha"
 else
     if [[ -n "$previous" && "$previous" != "$sha" ]]; then

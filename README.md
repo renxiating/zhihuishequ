@@ -152,6 +152,7 @@ GitHub Actions 在提交 PR 时检查前后端，`main` 更新后在两项检查
 `XIATIAO_DEPLOY_SSH_KEY` 和 `XIATIAO_DEPLOY_KNOWN_HOSTS` 用于部署认证。
 部署专用账号的 SSH 密钥只允许触发部署。Actions 通过 SSH 按服务器已有提交发送增量 Git bundle，
 服务器核对提交 SHA 和 `main` 当前版本，构建成功后检查网站并记录部署版本。
+检查通过后保留当前和上一个成功版本，清理这个 Compose 项目退出的旧应用容器以及较早的提交镜像。
 
 部署入口为 [xiatiao 公网前端](https://communitysvc.xyz:8443/)，Nginx 将请求转发到
 服务器上的 `127.0.0.1:8188`。
