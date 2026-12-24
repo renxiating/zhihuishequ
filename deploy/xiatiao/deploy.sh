@@ -9,20 +9,17 @@ exec 9>"$root/deploy.lock"
 flock 9
 
 source_git=(git --git-dir=source.git)
-remote=$(timeout 45 "${source_git[@]}" ls-remote --exit-code origin refs/heads/main)
-tip=${remote%%[[:space:]]*}
+main_tip() {
+    curl -fsS --retry 2 --connect-timeout 6 --max-time 12 \
+        https://api.github.com/repos/renxiating/zhihuishequ/git/ref/heads/main |
+        python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["sha"])'
+}
+
+tip=$(main_tip)
+[[ $tip =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid main branch response' >&2; exit 1; }
 if [[ "$sha" != "$tip" ]]; then
-    echo "Skipped $sha because main is now $tip"
+    echo "Skipped $sha because main has moved"
     exit 0
-fi
-if ! "${source_git[@]}" cat-file -e "$sha^{commit}" 2>/dev/null; then
-    timeout 180 "${source_git[@]}" -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=45 \
-        fetch --no-tags origin +refs/heads/main:refs/heads/main
-    tip=$("${source_git[@]}" rev-parse refs/heads/main)
-    if [[ "$sha" != "$tip" ]]; then
-        echo "Skipped $sha because main changed during the fetch"
-        exit 0
-    fi
 fi
 
 compose=(docker compose --project-directory "$root" -f "$root/compose.yaml")
@@ -34,6 +31,25 @@ fi
 
 stage=$(mktemp -d "$root/build.XXXXXXXX")
 trap 'find "$stage" -depth -delete' EXIT
+bundle="$stage/source.bundle"
+# The bundle enters git as data and cannot change the server deployment scripts.
+timeout 180 python3 -c '
+import sys
+limit = 512 * 1024 * 1024
+written = 0
+while chunk := sys.stdin.buffer.read(1024 * 1024):
+    written += len(chunk)
+    if written > limit:
+        sys.exit("Deployment bundle exceeds 512 MiB")
+    sys.stdout.buffer.write(chunk)
+' > "$bundle"
+[[ "$("${source_git[@]}" bundle list-heads "$bundle" HEAD)" == "$sha HEAD" ]] || {
+    echo 'The received bundle does not match the tested commit' >&2
+    exit 2
+}
+if ! "${source_git[@]}" cat-file -e "$sha^{commit}" 2>/dev/null; then
+    "${source_git[@]}" fetch --no-tags "$bundle" HEAD
+fi
 "${source_git[@]}" archive "$sha" frontend smartcomunity | tar -x -C "$stage"
 for service in frontend backend; do
     dir=$service
@@ -45,8 +61,9 @@ for service in frontend backend; do
 done
 
 # A newer push can arrive while images are building.
-remote=$(timeout 45 "${source_git[@]}" ls-remote --exit-code origin refs/heads/main)
-if [[ ${remote%%[[:space:]]*} != "$sha" ]]; then
+tip=$(main_tip)
+[[ $tip =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid main branch response' >&2; exit 1; }
+if [[ "$sha" != "$tip" ]]; then
     echo "Skipped $sha because main moved during the build"
     exit 0
 fi

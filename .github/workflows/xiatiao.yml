@@ -52,6 +52,10 @@ jobs:
       group: xiatiao-production
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Deploy the tested commit to xiaomiserver
         env:
           DEPLOY_KEY: ${{ secrets.XIATIAO_DEPLOY_SSH_KEY }}
@@ -65,8 +69,9 @@ jobs:
           umask 077
           printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/xiatiao.key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/xiatiao.known_hosts"
-          ssh -i "$RUNNER_TEMP/xiatiao.key" \
+          git bundle create "$RUNNER_TEMP/xiatiao.bundle" HEAD
+          ssh -T -i "$RUNNER_TEMP/xiatiao.key" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o "UserKnownHostsFile=$RUNNER_TEMP/xiatiao.known_hosts" \
             -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
-            -l xiatiao-deploy -- "$DEPLOY_HOST" "$GITHUB_SHA"
+            -l xiatiao-deploy -- "$DEPLOY_HOST" "$GITHUB_SHA" < "$RUNNER_TEMP/xiatiao.bundle"
