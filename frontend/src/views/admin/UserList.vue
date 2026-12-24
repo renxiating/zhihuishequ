@@ -17,7 +17,7 @@
         <div class="header-actions">
           <el-input
             v-model="keyword"
-            placeholder="搜索账号 / 用户名 / 手机号 / 真实姓名"
+            placeholder="搜索登录账号 / 昵称 / 手机号 / 真实姓名"
             class="search-input"
             clearable
             @keyup.enter="handleSearch"
@@ -41,9 +41,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="username" label="系统用户名" min-width="140">
+          <el-table-column prop="account" label="登录账号" min-width="160" show-overflow-tooltip>
             <template #default="{ row }">
-              <strong class="text-primary">{{ row.username }}</strong>
+              <strong v-if="row.account" class="text-primary">{{ row.account }}</strong>
+              <span v-else class="text-secondary">未设置</span>
             </template>
           </el-table-column>
 
