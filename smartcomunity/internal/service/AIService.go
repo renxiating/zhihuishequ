@@ -81,6 +81,7 @@ type dashScopeRequest struct {
 	ResponseFormat map[string]string  `json:"response_format,omitempty"`
 	Tools          []dashScopeTool    `json:"tools,omitempty"`
 	ToolChoice     interface{}        `json:"tool_choice,omitempty"`
+	EnableThinking *bool              `json:"enable_thinking,omitempty"`
 }
 
 type dashScopeResponse struct {
@@ -139,7 +140,7 @@ func (s *AIService) Chat(userContent string) (string, error) {
 		{Role: "system", Content: communityAssistantSystemPrompt},
 		{Role: "user", Content: userContent},
 	}
-	return s.callTextModel(config.Conf.AI.Model, messages, nil)
+	return s.callTextModel(config.Conf.AI.Model, messages, nil, config.Conf.AI.EnableThinking)
 }
 
 func (s *AIService) ChatWithMemory(userID int64, userContent string, paymentPassword string, payType string, faceImageURL string) (string, error) {
@@ -218,7 +219,7 @@ func (s *AIService) runAgentWithTools(userID int64, execCtx chatExecutionContext
 	}
 
 	for round := 0; round < maxAgentToolRounds; round++ {
-		assistantMsg, err := s.callModel(config.Conf.AI.Model, working, nil, tools)
+		assistantMsg, err := s.callModel(config.Conf.AI.Model, working, nil, tools, config.Conf.AI.EnableThinking)
 		if err != nil {
 			return "", err
 		}
@@ -1227,7 +1228,11 @@ func (s *AIService) GenerateCommunityReport(prompt string) (string, error) {
 			Content: prompt,
 		},
 	}
-	return s.callTextModel(config.Conf.AI.Model, messages, nil)
+	model := strings.TrimSpace(config.Conf.AI.ReportModel)
+	if model == "" {
+		model = config.Conf.AI.Model
+	}
+	return s.callTextModel(model, messages, nil, nil)
 }
 
 func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult, error) {
@@ -1266,7 +1271,7 @@ func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult
 	}
 	var lastErr error
 	for idx, prompt := range prompts {
-		content, err := s.callTextModel(model, buildMessages(prompt), map[string]string{"type": "json_object"})
+		content, err := s.callTextModel(model, buildMessages(prompt), map[string]string{"type": "json_object"}, config.Conf.AI.EnableThinking)
 		if err != nil {
 			return nil, err
 		}
@@ -1287,8 +1292,8 @@ func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult
 	return nil, fmt.Errorf("garbage recognition response format invalid: %w", lastErr)
 }
 
-func (s *AIService) callTextModel(model string, messages []dashScopeMessage, responseFormat map[string]string) (string, error) {
-	message, err := s.callModel(model, messages, responseFormat, nil)
+func (s *AIService) callTextModel(model string, messages []dashScopeMessage, responseFormat map[string]string, enableThinking *bool) (string, error) {
+	message, err := s.callModel(model, messages, responseFormat, nil, enableThinking)
 	if err != nil {
 		return "", err
 	}
@@ -1299,7 +1304,7 @@ func (s *AIService) callTextModel(model string, messages []dashScopeMessage, res
 	return content, nil
 }
 
-func (s *AIService) callModel(model string, messages []dashScopeMessage, responseFormat map[string]string, tools []dashScopeTool) (dashScopeMessage, error) {
+func (s *AIService) callModel(model string, messages []dashScopeMessage, responseFormat map[string]string, tools []dashScopeTool, enableThinking *bool) (dashScopeMessage, error) {
 	apiKey := strings.TrimSpace(config.Conf.AI.APIKey)
 	baseURL := strings.TrimSpace(config.Conf.AI.BaseURL)
 	if apiKey == "" || baseURL == "" {
@@ -1311,6 +1316,7 @@ func (s *AIService) callModel(model string, messages []dashScopeMessage, respons
 		Messages:       messages,
 		ResponseFormat: responseFormat,
 		Tools:          tools,
+		EnableThinking: enableThinking,
 	}
 	if len(tools) > 0 {
 		reqBody.ToolChoice = "auto"

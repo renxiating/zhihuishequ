@@ -106,11 +106,13 @@ SELECT id, username, role FROM sys_user WHERE id = @admin_id;
 | 数据库与认证 | `COMMUNITY_DB_DSN`、`COMMUNITY_JWT_SECRET` | 连接串也可在本地 `db.dsn` 设置。签名密钥只从环境变量读取，长度至少 32 字节 |
 | HTTP | `COMMUNITY_SERVER_HOST`、`COMMUNITY_SERVER_PORT` | 覆盖后端监听地址和端口 |
 | 文件上传 | `COMMUNITY_MINIO_ENDPOINT`、`COMMUNITY_MINIO_BUCKET`、`COMMUNITY_MINIO_ACCESS_KEY`、`COMMUNITY_MINIO_SECRET_KEY`、`COMMUNITY_MINIO_USE_SSL` | 默认跳过存储桶检查。启用上传前准备好存储桶与访问权限 |
-| 智能管家与报表 | `COMMUNITY_AI_API_KEY`、`COMMUNITY_AI_BASE_URL`、`COMMUNITY_AI_MODEL`、`COMMUNITY_AI_VISION_MODEL` | 配置兼容的聊天补全服务。`COMMUNITY_LOCAL_ONLY=1` 仅关闭每日自动报表任务 |
+| AI 服务 | `COMMUNITY_AI_API_KEY`、`COMMUNITY_AI_BASE_URL`、`COMMUNITY_AI_MODEL`、`COMMUNITY_AI_REPORT_MODEL`、`COMMUNITY_AI_VISION_MODEL` | 共用 Key 和接口地址。模型分别用于智能管家、报表和垃圾图像识别。未设置报表或视觉模型时沿用智能管家的模型 |
 | 人脸核验 | `ALIYUN_ACCESS_KEY_ID`、`ALIYUN_ACCESS_KEY_SECRET`、`ALIYUN_FACEBODY_ENDPOINT` | 需要相应服务授权和可用的图像存储 |
 | 短信 | `COMMUNITY_SMS_URL`、可选 `COMMUNITY_SMS_TOKEN` | 支持短信登录、手机号绑定及密码重置。可沿用 Spug 短信模板的调用地址 |
 | 邮件 | `COMMUNITY_SMTP_HOST`、`COMMUNITY_SMTP_PORT`、`COMMUNITY_SMTP_USERNAME`、`COMMUNITY_SMTP_PASSWORD`、`COMMUNITY_SMTP_FROM_ADDRESS`、可选 `COMMUNITY_SMTP_FROM_NAME` | 支持邮箱验证码绑定。在 465 端口使用隐式 TLS，其他端口需支持 STARTTLS。也可通过 `COMMUNITY_EMAIL_URL` 和可选 `COMMUNITY_EMAIL_TOKEN` 配置 HTTP 邮件网关 |
 | App 下载 | `VITE_APP_DOWNLOAD_URL` | 前端构建时设置，仅填写公开下载地址 |
+
+智能管家和垃圾识别使用支持思考开关的模型时，可设置 `COMMUNITY_AI_ENABLE_THINKING=false`。报表沿用所选模型的思考模式。`COMMUNITY_LOCAL_ONLY=1` 关闭每日自动报表任务。
 
 短信和邮件发送服务需能从后端容器访问。通用 HTTP 网关接收 POST JSON，字段 `targets` 为单个手机号或邮箱，`code` 为六位字符串，`purpose` 为 `login`、`bind` 或 `reset`。设置网关 Token 时，后端通过 `Authorization: Bearer <token>` 发送。网关受理后返回 HTTP 200。Spug 根据模板接口使用 `targets` 或 `to`，并校验响应中的业务状态。验证码有效期为 5 分钟，只能使用一次。
 

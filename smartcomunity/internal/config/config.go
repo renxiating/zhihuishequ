@@ -45,10 +45,12 @@ type MinIOConfig struct {
 }
 
 type AIConfig struct {
-	APIKey       string `mapstructure:"api_key"`
-	BaseURL      string `mapstructure:"base_url"`
-	Model        string `mapstructure:"model"`
-	GarbageModel string `mapstructure:"garbage_model"`
+	APIKey         string `mapstructure:"api_key"`
+	BaseURL        string `mapstructure:"base_url"`
+	Model          string `mapstructure:"model"`
+	ReportModel    string `mapstructure:"report_model"`
+	GarbageModel   string `mapstructure:"garbage_model"`
+	EnableThinking *bool  `mapstructure:"enable_thinking"`
 }
 
 type FaceBodyConfig struct {
@@ -76,6 +78,8 @@ func Init(env string) {
 		"minio.use_ssl":           "COMMUNITY_MINIO_USE_SSL",
 		"ai.api_key":              "COMMUNITY_AI_API_KEY",
 		"ai.model":                "COMMUNITY_AI_MODEL",
+		"ai.report_model":         "COMMUNITY_AI_REPORT_MODEL",
+		"ai.enable_thinking":      "COMMUNITY_AI_ENABLE_THINKING",
 		"ai.garbage_model":        "COMMUNITY_AI_VISION_MODEL",
 		"ai.base_url":             "COMMUNITY_AI_BASE_URL",
 		"db.dsn":                  "COMMUNITY_DB_DSN",
