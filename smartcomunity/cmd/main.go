@@ -28,6 +28,7 @@ func main() {
 
 	if err := global.DB.AutoMigrate(
 		&model.ImageDeletion{},
+		&model.PaymentEmail{},
 		&model.SysUser{},
 		&model.SysRole{},
 		&model.SysMenu{},
@@ -63,6 +64,7 @@ func main() {
 		log.Fatalf("account migration failed: %v", err)
 	}
 	service.StartImageCleanup(context.Background())
+	service.StartPaymentEmails(context.Background())
 
 	if os.Getenv("COMMUNITY_LOCAL_ONLY") != "1" {
 		service.StartAIReportDailyScheduler()

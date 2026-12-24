@@ -23,12 +23,13 @@ func (Order) TableName() string {
 }
 
 type OrderItem struct {
-	ID        int64   `gorm:"primaryKey" json:"id"`
-	OrderID   int64   `json:"order_id"`
-	ProductID int64   `json:"product_id"`
-	Price     float64 `json:"price"`
-	Quantity  int     `json:"quantity"`
-	Product   Product `gorm:"foreignKey:ProductID" json:"product"`
+	ID          int64   `gorm:"primaryKey" json:"id"`
+	OrderID     int64   `json:"order_id"`
+	ProductID   int64   `json:"product_id"`
+	ProductName string  `gorm:"size:128" json:"product_name"`
+	Price       float64 `json:"price"`
+	Quantity    int     `json:"quantity"`
+	Product     Product `gorm:"foreignKey:ProductID" json:"product"`
 }
 
 func (OrderItem) TableName() string {

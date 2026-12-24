@@ -6,10 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"mime"
-	"mime/quotedprintable"
 	"net"
 	"net/http"
 	"net/mail"
@@ -36,7 +33,11 @@ func contactSender(kind string) (verificationSender, error) {
 		gateway := contactHTTPGateway{endpoint, strings.TrimSpace(os.Getenv("COMMUNITY_EMAIL_TOKEN"))}
 		return gateway.send, nil
 	}
-	return newSMTPVerificationSender()
+	sender, err := configuredSMTPSender()
+	if err != nil {
+		return nil, err
+	}
+	return sender.sendVerification, nil
 }
 
 type contactHTTPGateway struct {
@@ -93,14 +94,14 @@ func (g contactHTTPGateway) send(ctx context.Context, target, code, purpose stri
 	return nil
 }
 
-type smtpVerificationSender struct {
+type smtpSender struct {
 	host, port         string
 	username, password string
 	from, fromName     string
 }
 
-func newSMTPVerificationSender() (verificationSender, error) {
-	sender := smtpVerificationSender{
+func configuredSMTPSender() (smtpSender, error) {
+	sender := smtpSender{
 		host:     strings.TrimSpace(os.Getenv("COMMUNITY_SMTP_HOST")),
 		port:     strings.TrimSpace(os.Getenv("COMMUNITY_SMTP_PORT")),
 		username: strings.TrimSpace(os.Getenv("COMMUNITY_SMTP_USERNAME")),
@@ -112,19 +113,23 @@ func newSMTPVerificationSender() (verificationSender, error) {
 	_, fromErr := normalizeContact(ContactEmail, sender.from)
 	if sender.host == "" || portErr != nil || port < 1 || port > 65535 ||
 		sender.username == "" || sender.password == "" || fromErr != nil {
-		return nil, errors.New("邮件服务未配置")
+		return smtpSender{}, errors.New("邮件服务未配置")
 	}
-	return sender.send, nil
+	return sender, nil
 }
 
-func (s smtpVerificationSender) send(ctx context.Context, target, code, _ string) error {
-	if err := s.deliver(ctx, target, code); err != nil {
+func (s smtpSender) sendVerification(ctx context.Context, target, code, _ string) error {
+	content, err := verificationEmail(code)
+	if err != nil {
+		return err
+	}
+	if err := s.deliver(ctx, target, content); err != nil {
 		return errors.New("邮件验证码发送失败")
 	}
 	return nil
 }
 
-func (s smtpVerificationSender) deliver(ctx context.Context, target, code string) error {
+func (s smtpSender) deliver(ctx context.Context, target string, content emailContent) error {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	address := net.JoinHostPort(s.host, s.port)
@@ -170,15 +175,7 @@ func (s smtpVerificationSender) deliver(ctx context.Context, target, code string
 	}
 	from := mail.Address{Name: s.fromName, Address: s.from}
 	to := mail.Address{Address: target}
-	if _, err := fmt.Fprintf(message, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
-		from.String(), to.String(), mime.QEncoding.Encode("UTF-8", "智享生活邮箱验证码")); err != nil {
-		return err
-	}
-	content := quotedprintable.NewWriter(message)
-	if _, err := fmt.Fprintf(content, "您的智享生活验证码为 %s，5 分钟内有效。\r\n", code); err != nil {
-		return err
-	}
-	if err := content.Close(); err != nil {
+	if err := writeEmail(message, from, to, content); err != nil {
 		return err
 	}
 	if err := message.Close(); err != nil {

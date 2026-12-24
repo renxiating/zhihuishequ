@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · 智享生活</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f2f5f9;color:#24354b;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',Arial,sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f2f5f9">
+    <tr>
+      <td align="center" style="padding:32px 16px">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;border:1px solid #dbe4ef;border-radius:16px;background-color:#ffffff">
+          <tr>
+            <td bgcolor="#0d347c" style="background-color:#0d347c;border-radius:15px 15px 0 0;padding:18px 24px;color:#ffffff;font-size:22px;font-weight:bold">
+              智享生活
+            </td>
+          </tr>
+          <tr>
+            <td align="center" bgcolor="#edf4ff" style="background-color:#edf4ff;padding:24px 18px;color:#18365c">
+              <h1 style="margin:0 0 8px;font-size:22px;line-height:1.4">{{.Title}}</h1>
+              <p style="margin:0;font-size:14px;line-height:1.5">缴清金额</p>
+              <p style="margin:4px 0 0;font-size:34px;font-weight:bold;line-height:1.2">¥{{.Total}}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 20px 0">
+              <h2 style="margin:0 0 8px;color:#18365c;font-size:17px">{{.Description}}</h2>
+              <p style="margin:0 0 6px;color:#283c59;font-size:14px;overflow-wrap:anywhere">{{.Reference}}</p>
+              <p style="margin:0 0 16px;color:#5a6b80;font-size:13px">支付时间 {{.PaidAt}}</p>
+              {{if .Items}}
+              <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px">
+                <thead>
+                  <tr style="background-color:#f2f6fc;color:#354d6c">
+                    <th align="left" scope="col" style="padding:9px 6px">商品</th>
+                    <th align="center" scope="col" style="padding:9px 5px">数量</th>
+                    <th align="right" scope="col" style="padding:9px 6px">小计</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {{range .Items}}
+                  <tr>
+                    <td style="padding:10px 6px;border-bottom:1px solid #e7edf4;word-break:break-word">{{.Name}}</td>
+                    <td align="center" style="padding:10px 5px;border-bottom:1px solid #e7edf4">{{.Quantity}}</td>
+                    <td align="right" style="padding:10px 6px;border-bottom:1px solid #e7edf4;white-space:nowrap">¥{{.Subtotal}}</td>
+                  </tr>
+                  {{end}}
+                </tbody>
+              </table>
+              {{end}}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:10px 20px 22px">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#354d6c">
+                <tr>
+                  <td style="padding:9px 4px">余额支付</td>
+                  <td align="right" style="padding:9px 4px;font-weight:bold">¥{{.Balance}}</td>
+                </tr>
+                {{if .Points}}
+                <tr>
+                  <td style="padding:9px 4px;border-top:1px solid #e7edf4">积分抵扣</td>
+                  <td align="right" style="padding:9px 4px;border-top:1px solid #e7edf4">{{.Points}} 积分 · ¥{{.Deduction}}</td>
+                </tr>
+                {{end}}
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

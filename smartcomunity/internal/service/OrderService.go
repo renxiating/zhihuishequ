@@ -60,9 +60,10 @@ func (s *OrderService) CreateOrder(userID int64, storeID int64, items []model.Ca
 			itemTotal := cart.Product.Price * float64(finalQty)
 			totalAmount += itemTotal
 			orderItems = append(orderItems, model.OrderItem{
-				ProductID: cart.ProductID,
-				Price:     cart.Product.Price,
-				Quantity:  finalQty,
+				ProductID:   cart.ProductID,
+				ProductName: cart.Product.Name,
+				Price:       cart.Product.Price,
+				Quantity:    finalQty,
 			})
 		}
 

@@ -114,6 +114,9 @@ func (s *FinanceService) payOrder(tx *gorm.DB, user *model.SysUser, orderID int6
 		return err
 	}
 
+	if err := queueOrderEmail(tx, user, order, paymentResult, now); err != nil {
+		return err
+	}
 	*result = paymentResult
 	return nil
 }
@@ -146,6 +149,9 @@ func (s *FinanceService) payPropertyFee(tx *gorm.DB, user *model.SysUser, feeID 
 		return err
 	}
 
+	if err := queuePropertyFeeEmail(tx, user, fee, paymentResult, now); err != nil {
+		return err
+	}
 	*result = paymentResult
 	return nil
 }
