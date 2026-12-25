@@ -13,7 +13,7 @@ func TestModelsAreRoutedByFeature(t *testing.T) {
 	type request struct {
 		Model          string            `json:"model"`
 		Tools          []json.RawMessage `json:"tools"`
-		ResponseFormat map[string]string `json:"response_format"`
+		ResponseFormat map[string]any    `json:"response_format"`
 		EnableThinking *bool             `json:"enable_thinking"`
 	}
 	requests := make(chan request, 4)
@@ -29,7 +29,7 @@ func TestModelsAreRoutedByFeature(t *testing.T) {
 		}
 		requests <- body
 		content := "fixture"
-		if body.ResponseFormat["type"] == "json_object" {
+		if body.ResponseFormat["type"] == "json_schema" {
 			content = `{"recognized":true,"points":11,"reason":"分类正确"}`
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{
@@ -49,7 +49,7 @@ func TestModelsAreRoutedByFeature(t *testing.T) {
 		t.Helper()
 		select {
 		case got := <-requests:
-			if got.Model != model || (len(got.Tools) > 0) != wantTools || (got.ResponseFormat["type"] == "json_object") != wantJSON {
+			if got.Model != model || (len(got.Tools) > 0) != wantTools || (got.ResponseFormat["type"] == "json_schema") != wantJSON {
 				t.Fatalf("wrong routing to %s: %+v", model, got)
 			}
 			if thinkingConfigured {

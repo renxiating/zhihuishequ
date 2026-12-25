@@ -78,7 +78,7 @@ type dashScopeToolCallFunction struct {
 type dashScopeRequest struct {
 	Model          string             `json:"model"`
 	Messages       []dashScopeMessage `json:"messages"`
-	ResponseFormat map[string]string  `json:"response_format,omitempty"`
+	ResponseFormat map[string]any     `json:"response_format,omitempty"`
 	Tools          []dashScopeTool    `json:"tools,omitempty"`
 	ToolChoice     interface{}        `json:"tool_choice,omitempty"`
 	EnableThinking *bool              `json:"enable_thinking,omitempty"`
@@ -1259,6 +1259,26 @@ func (s *AIService) GenerateCommunityReport(prompt string) (string, error) {
 	return s.callTextModel(model, messages, nil, nil)
 }
 
+func garbageRecognitionResponseFormat() map[string]any {
+	return map[string]any{
+		"type": "json_schema",
+		"json_schema": map[string]any{
+			"name":   "garbage_recognition",
+			"strict": true,
+			"schema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"recognized": map[string]any{"type": "boolean"},
+					"points":     map[string]any{"type": "integer"},
+					"reason":     map[string]any{"type": "string"},
+				},
+				"required":             []string{"recognized", "points", "reason"},
+				"additionalProperties": false,
+			},
+		},
+	}
+}
+
 func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult, error) {
 	model := strings.TrimSpace(config.Conf.AI.GarbageModel)
 	if model == "" {
@@ -1269,7 +1289,7 @@ func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult
 
 判定标准：
 1. 画面清晰拍到实际垃圾物品、能辨认出垃圾类别（可回收物/厨余垃圾/有害垃圾/其他垃圾），且同类垃圾已归类整理或投放得当（没有明显把垃圾投错到其他类别的垃圾桶里）时，返回 recognized 为 true。
-2. 如果画面是纯色、严重模糊、拍不到垃圾，或明显把垃圾投入了错误类别的垃圾桶（例如把塑料瓶、易拉罐等可回收物投进厨余垃圾桶或其他垃圾桶），必须返回 recognized 为 false、points 为 0，并在 reason 里用亲切通俗的中文告诉居民原因和正确投放建议。
+2. 如果画面是纯色、严重模糊、拍不到垃圾（例如毛绒玩具、宠物、人物自拍、风景等非垃圾物品），或明显把垃圾投入了错误类别的垃圾桶（例如把塑料瓶、易拉罐等可回收物投进厨余垃圾桶或其他垃圾桶），必须返回 recognized 为 false、points 为 0，并在 reason 里用亲切通俗的中文告诉居民原因和正确投放建议。
 
 积分规则（仅 recognized 为 true 时给 1 到 50 的整数）：
 - 5~15 分：单件或少量常见垃圾，识别清晰、分类明确；
@@ -1278,12 +1298,12 @@ func (s *AIService) RecognizeGarbage(imageURL string) (*GarbageRecognitionResult
 
 reason 写作要求：
 - 用 1~2 句自然、亲切、好理解的大白话。
-- 通过时必须讲清楚：①看到了什么垃圾、属于哪一类；②为什么给这个分数（结合数量、整理情况或环保价值）。
-- 未通过时要讲清楚为什么没通过，以及怎么调整后重新拍照就能领积分。
+- 通过时必须讲清楚：①看到了什么垃圾、属于哪一类；②为什么给这个分数（结合数量、整理情况或环保价值，并提到对应积分）。
+- 未通过时要讲清楚拍到了什么、为什么没通过，以及怎么调整后重新拍照就能领积分。
 
 返回格式示例（只返回单个 JSON 对象）：
 通过：{"recognized":true,"points":22,"reason":"识别到袋中整理好的多个塑料瓶和易拉罐，都属于可回收物，数量较多且归类集中、回收价值较高，因此奖励 22 积分。"}
-未通过：{"recognized":false,"points":0,"reason":"照片里没有拍到清晰的垃圾物品，请对准已分类好的垃圾重新拍照上传。"}`
+未通过：{"recognized":false,"points":0,"reason":"照片里拍到的是一只毛绒玩具，不是需要分类投放的垃圾哦，请对准已分类好的垃圾重新拍照上传。"}`
 
 	buildMessages := func(prompt string) []dashScopeMessage {
 		return []dashScopeMessage{
@@ -1313,9 +1333,10 @@ reason 写作要求：
 		basePrompt,
 		basePrompt + "\n严格要求：只允许返回一个合法 JSON 对象，必须包含 recognized、points、reason 三个字段，禁止返回数组、工具调用或任何额外字符。",
 	}
+	responseFormat := garbageRecognitionResponseFormat()
 	var lastErr error
 	for idx, prompt := range prompts {
-		content, err := s.callTextModel(model, buildMessages(prompt), map[string]string{"type": "json_object"}, config.Conf.AI.EnableThinking)
+		content, err := s.callTextModel(model, buildMessages(prompt), responseFormat, config.Conf.AI.EnableThinking)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrGarbageRecognitionUnavailable, err)
 		}
@@ -1336,7 +1357,7 @@ reason 写作要求：
 	return nil, fmt.Errorf("%w: response format invalid: %v", ErrGarbageRecognitionUnavailable, lastErr)
 }
 
-func (s *AIService) callTextModel(model string, messages []dashScopeMessage, responseFormat map[string]string, enableThinking *bool) (string, error) {
+func (s *AIService) callTextModel(model string, messages []dashScopeMessage, responseFormat map[string]any, enableThinking *bool) (string, error) {
 	message, err := s.callModel(model, messages, responseFormat, nil, enableThinking)
 	if err != nil {
 		return "", err
@@ -1348,7 +1369,7 @@ func (s *AIService) callTextModel(model string, messages []dashScopeMessage, res
 	return content, nil
 }
 
-func (s *AIService) callModel(model string, messages []dashScopeMessage, responseFormat map[string]string, tools []dashScopeTool, enableThinking *bool) (dashScopeMessage, error) {
+func (s *AIService) callModel(model string, messages []dashScopeMessage, responseFormat map[string]any, tools []dashScopeTool, enableThinking *bool) (dashScopeMessage, error) {
 	apiKey := strings.TrimSpace(config.Conf.AI.APIKey)
 	baseURL := strings.TrimSpace(config.Conf.AI.BaseURL)
 	if apiKey == "" || baseURL == "" {
