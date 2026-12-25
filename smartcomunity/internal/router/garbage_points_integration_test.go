@@ -59,18 +59,26 @@ func TestGarbageRecognitionAwardsOnlyConfirmedPoints(t *testing.T) {
 		var request struct {
 			Model    string `json:"model"`
 			Messages []struct {
-				Content []struct {
-					Text     string `json:"text"`
-					ImageURL struct {
-						URL string `json:"url"`
-					} `json:"image_url"`
-				} `json:"content"`
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
 			} `json:"messages"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Model != "fixture-vision-model" ||
-			len(request.Messages) != 1 || len(request.Messages[0].Content) != 2 ||
-			!strings.Contains(request.Messages[0].Content[0].Text, "recognized 为 false") ||
-			!strings.HasPrefix(request.Messages[0].Content[1].ImageURL.URL, "data:image/png;base64,") {
+			len(request.Messages) != 2 || request.Messages[0].Role != "system" || request.Messages[1].Role != "user" {
+			t.Error("vision request did not include system and user messages")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var userContent []struct {
+			Text     string `json:"text"`
+			ImageURL struct {
+				URL string `json:"url"`
+			} `json:"image_url"`
+		}
+		if err := json.Unmarshal(request.Messages[1].Content, &userContent); err != nil ||
+			len(userContent) != 2 ||
+			!strings.Contains(userContent[0].Text, "recognized 为 false") ||
+			!strings.HasPrefix(userContent[1].ImageURL.URL, "data:image/png;base64,") {
 			t.Error("vision request did not include the image and refusal format")
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -93,17 +101,20 @@ func TestGarbageRecognitionAwardsOnlyConfirmedPoints(t *testing.T) {
 		name     string
 		response providerResponse
 		wantCode int
+		wantMsg  string
 		balance  int
 		records  int64
 		calls    int32
 	}{
-		{"provider unavailable", providerResponse{401, ""}, 400, 7, 0, 1},
-		{"model declined despite nonzero points", providerResponse{200, `{"recognized":false,"points":20,"reason":"无法识别"}`}, 400, 7, 0, 1},
-		{"missing confirmation", providerResponse{200, `{"points":20,"reason":"分类成功"}`}, 400, 7, 0, 2},
-		{"missing points", providerResponse{200, `{"recognized":true,"reason":"分类正确"}`}, 400, 7, 0, 2},
-		{"truncated output", providerResponse{200, `{"recognized":true,"points":20,"reason":"分类正确"`}, 400, 7, 0, 2},
-		{"invalid points", providerResponse{200, `{"recognized":true,"points":0,"reason":"分类正确"}`}, 400, 7, 0, 2},
-		{"confirmed recognition", providerResponse{200, `{"recognized":true,"points":16,"reason":"塑料瓶分类正确"}`}, 200, 23, 1, 1},
+		{"provider unavailable", providerResponse{401, ""}, 400, "垃圾识别服务暂时异常，请稍后重试", 7, 0, 1},
+		{"model declined despite nonzero points", providerResponse{200, `{"recognized":false,"points":20,"reason":"塑料瓶应投入蓝色可回收物桶，请调整后重新拍照"}`}, 400, "塑料瓶应投入蓝色可回收物桶，请调整后重新拍照", 7, 0, 1},
+		{"model declined without reason uses fallback", providerResponse{200, `{"recognized":false,"points":0,"reason":""}`}, 400, "无法确认图片中的垃圾分类，请上传清晰的垃圾照片", 7, 0, 1},
+		{"grounding box output rejected", providerResponse{200, `[{"box_2d":[0,0,1000,1000],"label":"纯色背景"}]`}, 400, "垃圾识别服务暂时异常，请稍后重试", 7, 0, 2},
+		{"missing confirmation", providerResponse{200, `{"points":20,"reason":"分类成功"}`}, 400, "垃圾识别服务暂时异常，请稍后重试", 7, 0, 2},
+		{"missing points", providerResponse{200, `{"recognized":true,"reason":"分类正确"}`}, 400, "垃圾识别服务暂时异常，请稍后重试", 7, 0, 2},
+		{"truncated output", providerResponse{200, `{"recognized":true,"points":20,"reason":"分类正确"`}, 400, "垃圾识别服务暂时异常，请稍后重试", 7, 0, 2},
+		{"invalid points", providerResponse{200, `{"recognized":true,"points":0,"reason":"分类正确"}`}, 400, "垃圾识别服务暂时异常，请稍后重试", 7, 0, 2},
+		{"confirmed recognition in array", providerResponse{200, `[{"recognized":true,"points":16,"reason":"袋中塑料瓶为可回收物，奖励 16 积分"}]`}, 200, "", 23, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reply.Store(&tc.response)
@@ -128,6 +139,9 @@ func TestGarbageRecognitionAwardsOnlyConfirmedPoints(t *testing.T) {
 			var result accountResponse
 			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || result.Code != tc.wantCode {
 				t.Fatalf("unexpected result %d (%s): %v", result.Code, result.Msg, err)
+			}
+			if tc.wantMsg != "" && result.Msg != tc.wantMsg {
+				t.Fatalf("msg=%q, want %q", result.Msg, tc.wantMsg)
 			}
 			var user model.SysUser
 			if err := db.First(&user, userID).Error; err != nil || user.GreenPoints != tc.balance {

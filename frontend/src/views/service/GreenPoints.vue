@@ -74,6 +74,14 @@
               <div class="result-extra">当前积分余额：<strong>{{ recognitionResult.green_points }}</strong></div>
             </template>
           </el-result>
+
+          <el-result
+            v-else-if="recognitionError"
+            icon="warning"
+            title="本次暂未获得积分"
+            :sub-title="recognitionError"
+            class="custom-result custom-result-warning"
+          />
         </div>
 
         <div class="card premium-card">
@@ -129,6 +137,7 @@ const selectedFile = ref(null)
 const previewUrl = ref('')
 const uploading = ref(false)
 const recognitionResult = ref(null)
+const recognitionError = ref('')
 const leaderboard = ref([])
 
 function formatAmount(value) {
@@ -138,6 +147,7 @@ function formatAmount(value) {
 function handleFileChange(file) {
   selectedFile.value = file.raw
   recognitionResult.value = null
+  recognitionError.value = ''
   if (file.raw) {
     previewUrl.value = URL.createObjectURL(file.raw)
   }
@@ -153,6 +163,8 @@ async function submitGarbageImage() {
   formData.append('file', selectedFile.value)
 
   uploading.value = true
+  recognitionResult.value = null
+  recognitionError.value = ''
   try {
     const res = await uploadGarbageImage(formData)
     recognitionResult.value = res
@@ -160,11 +172,11 @@ async function submitGarbageImage() {
     await Promise.all([fetchLeaderboard(), userStore.fetchUserInfo()])
   } catch (error) {
     const isTimeout = String(error?.code || '') === 'ECONNABORTED' || /timeout/i.test(String(error?.message || ''))
-    if (isTimeout) {
-      ElMessage.error('垃圾识别超时，请重试（建议上传更清晰、体积更小的图片）')
-    } else {
-      ElMessage.error(error.response?.data?.msg || error.message || '识别失败')
-    }
+    const message = isTimeout
+      ? '垃圾识别超时，请重试（建议上传更清晰、体积更小的图片）'
+      : (error.response?.data?.msg || error.message || '识别失败')
+    recognitionError.value = message
+    ElMessage.error(message)
   } finally {
     uploading.value = false
   }
@@ -222,6 +234,7 @@ onMounted(async () => {
 .btn-action:disabled { background: #dcdfe6; box-shadow: none; cursor: not-allowed; }
 
 .custom-result { padding: 20px; background: #f0fdf4; border-radius: 12px; }
+.custom-result-warning { background: #fffbeb; }
 .result-extra { color: #166534; font-size: 14px; background: #dcfce7; padding: 6px 16px; border-radius: 20px; display: inline-block; }
 
 :deep(.custom-table) { border-radius: 8px; overflow: hidden; }

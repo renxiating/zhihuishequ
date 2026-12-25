@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"strconv"
 
 	"smartcommunity/internal/service"
@@ -17,13 +18,17 @@ func (h *GreenPointHandler) UploadGarbage(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	file, err := c.FormFile("file")
 	if err != nil {
-		response.Fail(c, "please upload an image file")
+		response.Fail(c, "请先上传垃圾分类照片")
 		return
 	}
 
 	result, err := h.Service.UploadGarbage(userID.(int64), file)
 	if err != nil {
-		response.Fail(c, "garbage recognition failed: "+err.Error())
+		if errors.Is(err, service.ErrGarbageRecognitionUnavailable) {
+			response.Fail(c, service.ErrGarbageRecognitionUnavailable.Error())
+			return
+		}
+		response.Fail(c, err.Error())
 		return
 	}
 
