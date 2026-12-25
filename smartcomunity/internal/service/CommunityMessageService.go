@@ -12,7 +12,7 @@ import (
 type CommunityMessageService struct{}
 
 func preloadCommunityUser(db *gorm.DB) *gorm.DB {
-	return db.Select("id", "username", "avatar")
+	return db.Select("id", "real_name", "username", "avatar")
 }
 
 func (s *CommunityMessageService) Send(userID int64, content string) (*model.CommunityMessage, error) {
