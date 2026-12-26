@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"smartcommunity/internal/global"
 	"smartcommunity/internal/model"
 	"strings"
@@ -14,11 +13,14 @@ import (
 
 type UserService struct{}
 
-// Logout 用户退出登录
+// Logout 注销该账号的所有在线会话（用于改密/重置密码等安全场景）。
 func (s *UserService) Logout(userID int64) error {
-	ctx := context.Background()
-	redisKey := fmt.Sprintf("login:token:%d", userID)
-	return global.RDB.Del(ctx, redisKey).Err()
+	return RevokeAllUserSessions(context.Background(), userID)
+}
+
+// LogoutSession 仅注销当前端对应的单个会话 Token，不影响同一账号的其他在线端。
+func (s *UserService) LogoutSession(ctx context.Context, userID int64, token string) error {
+	return RevokeUserSession(ctx, userID, token)
 }
 
 // UpdateInfo updates the profile and records the old avatar for removal on commit.

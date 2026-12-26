@@ -4,10 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"smartcommunity/internal/global"
@@ -105,7 +103,7 @@ func startAccountSession(user *model.SysUser) (string, *model.SysUser, error) {
 	if err != nil {
 		return "", nil, errors.New("Token生成失败")
 	}
-	if err := global.RDB.Set(context.Background(), fmt.Sprintf("login:token:%d", user.ID), token, 24*time.Hour).Err(); err != nil {
+	if err := StoreUserSession(context.Background(), user.ID, token, UserSessionTTL); err != nil {
 		return "", nil, errors.New("登录服务异常")
 	}
 	user.HasPassword = user.Password != ""

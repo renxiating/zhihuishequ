@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"crypto/rand"
 	"smartcommunity/internal/config"
 	"time"
 
@@ -13,13 +14,16 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-// GenerateToken 生成 Token
+// GenerateToken 生成带唯一 jti 的 JWT，确保同一账号并发多端登录签出互不冲突的 Token。
 func GenerateToken(userID int64, role string) (string, error) {
+	now := time.Now()
 	claims := Claims{
-		userID,
-		role,
-		jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)), // 24小时过期
+		UserID: userID,
+		Role:   role,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        rand.Text(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(24 * time.Hour)), // 24小时过期
 			Issuer:    "smart-community",
 		},
 	}

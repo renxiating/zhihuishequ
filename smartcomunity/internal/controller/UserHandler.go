@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"log"
 	"strings"
 
 	"smartcommunity/internal/service"
@@ -93,18 +94,19 @@ func (h *UserHandler) Login(c *gin.Context) {
 	response.Success(c, gin.H{"token": token, "user_info": user})
 }
 
-// Logout 处理退出登录请求
+// Logout 处理退出登录请求（仅注销当前端 Token，不影响其他已登录端）
 func (h *UserHandler) Logout(c *gin.Context) {
-	// 从中间件中获取 userID
 	userID, exists := c.Get("userID")
 	if !exists {
-		response.Success(c, nil) // 如果没有UserID (理论上中间件会拦截)，直接返回成功
+		response.Success(c, nil)
 		return
 	}
 
-	if err := h.Service.Logout(userID.(int64)); err != nil {
-		// 即使 Redis 删除失败，也应该告诉前端退出成功，或者记录日志
-		// 这里选择忽略错误，直接返回成功，确保前端能清除状态
+	token, _ := c.Get("token")
+	tokenStr, _ := token.(string)
+	if err := h.Service.LogoutSession(c.Request.Context(), userID.(int64), tokenStr); err != nil {
+		// 即使 Redis 删除失败，也返回成功以确保前端能清除本地状态。
+		log.Printf("logout session failed for user %d: %v", userID.(int64), err)
 	}
 
 	response.Success(c, nil)
